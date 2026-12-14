@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, chat, documents, evaluations, experiments, feedback, health
+from app.api import auth, chat, documents, evaluations, experiments, feedback, health, voice
 from app.core.config import settings
 from app.core.logging import setup_logging
 from app.core.middleware import RequestIDMiddleware, TimingMiddleware
@@ -66,6 +66,7 @@ app.include_router(health.router, tags=["Health"])  # Provides /health for Rende
 app.include_router(auth.router, prefix="/api", tags=["Authentication"])
 app.include_router(documents.router, prefix="/api", tags=["Documents"])
 app.include_router(chat.router, prefix="/api", tags=["Chat"])
+app.include_router(voice.router, prefix="/api", tags=["Voice"])
 app.include_router(feedback.router, prefix="/api", tags=["Feedback"])
 app.include_router(evaluations.router, prefix="/api", tags=["Evaluations"])
 app.include_router(experiments.router, prefix="/api", tags=["Experiments"])

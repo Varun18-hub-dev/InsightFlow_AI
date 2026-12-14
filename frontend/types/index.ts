@@ -172,3 +172,36 @@ export interface ComparisonResult {
   differences: string[];
   sources: Source[];
 }
+export interface VoiceTimings {
+  decode_ms: number | null;
+  stt_ms: number | null;
+  retrieval_ms: number | null;
+  rerank_ms: number | null;
+  llm_ms: number | null;
+  tts_ms: number | null;
+  total_ms: number | null;
+}
+
+export interface VoiceTurnResponse {
+  turn_id: string;
+  conversation_id: string | null;
+  message_id: string | null;
+  status: 'ok' | 'degraded' | 'failed';
+  failed_stage: string | null;
+  error: string | null;
+  injected_fault: string | null;
+  transcript: string | null;
+  answer: string | null;
+  answer_type: 'answered' | 'not_found' | 'empty' | null;
+  sources: Source[];
+  stt: {
+    provider: string | null;
+    language: string | null;
+    language_prob: number | null;
+    avg_logprob: number | null;
+    no_speech_prob: number | null;
+  };
+  timings: VoiceTimings;
+  audio_base64: string | null;
+  audio_mime: string | null;
+}

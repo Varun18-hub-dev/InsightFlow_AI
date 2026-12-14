@@ -6,6 +6,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -124,3 +125,45 @@ class UserFeedback(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     message = relationship("Message", back_populates="feedback")
+
+class VoiceTurn(Base):
+    """One spoken question and its answer, with per-stage signals for root-cause analysis."""
+    __tablename__ = "voice_turns"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), index=True, nullable=False)
+    conversation_id = Column(UUID(as_uuid=True), index=True, nullable=True)
+    status = Column(String(16), nullable=False, index=True)  # ok | degraded | failed
+    failed_stage = Column(String(16), nullable=True, index=True)
+    error_type = Column(String(100), nullable=True)
+    error_message = Column(Text, nullable=True)
+    injected_fault = Column(String(32), nullable=True, index=True)
+
+    stt_provider = Column(String(32), nullable=True)
+    audio_duration_s = Column(Float, nullable=True)
+    transcript = Column(Text, nullable=True)
+    stt_language = Column(String(8), nullable=True)
+    stt_language_prob = Column(Float, nullable=True)
+    stt_avg_logprob = Column(Float, nullable=True)
+    stt_no_speech_prob = Column(Float, nullable=True)
+
+    retrieved_count = Column(Integer, nullable=True)
+    reranked_count = Column(Integer, nullable=True)
+    top_score = Column(Float, nullable=True)
+
+    llm_model = Column(String(100), nullable=True)
+    answer = Column(Text, nullable=True)
+    answer_type = Column(String(16), nullable=True)  # answered | not_found | empty
+
+    tts_provider = Column(String(32), nullable=True)
+    tts_chars = Column(Integer, nullable=True)
+    tts_audio_bytes = Column(Integer, nullable=True)
+
+    decode_ms = Column(Integer, nullable=True)
+    stt_ms = Column(Integer, nullable=True)
+    retrieval_ms = Column(Integer, nullable=True)
+    rerank_ms = Column(Integer, nullable=True)
+    llm_ms = Column(Integer, nullable=True)
+    tts_ms = Column(Integer, nullable=True)
+    total_ms = Column(Integer, nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)

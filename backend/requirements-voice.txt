@@ -1,0 +1,5 @@
+# Optional voice pipeline dependencies (install on top of requirements.txt)
+#   pip install -r requirements-voice.txt
+faster-whisper>=1.0.3   # local STT with confidence scores; also decodes webm/ogg/wav/mp3
+edge-tts>=6.1.12        # free neural TTS, Indian English + Hindi/Kannada/Tamil/Telugu voices
+av>=11,<16             # newer PyAV (16+) breaks faster-whisper audio decoding

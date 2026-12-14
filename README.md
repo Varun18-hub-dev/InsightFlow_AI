@@ -97,6 +97,21 @@ explanation, in [`docs/legacy_results/`](docs/legacy_results/). The inflation in
 metrics is fixed: the generation scores are now labelled as lexical proxies, and Recall@K no
 longer returns 1.0 when a question has no ground truth.
 
+## Voice Q&A and Root-Cause Analysis
+
+Ask questions by voice from the chat page (mic button). Each spoken question runs through
+**audio → speech-to-text → hybrid retrieval → rerank → LLM → text-to-speech**, and every turn is
+logged to the `voice_turns` table with per-stage latency, STT confidence, detected language,
+retrieval counts, answer type and the stage that failed (if any).
+
+- Switchable faults (noisy audio, misheard key term, empty retrieval, LLM timeout, slow or
+  failing TTS) let you break one stage on purpose and trace it back with SQL.
+- [`backend/sql/voice_rca.sql`](backend/sql/voice_rca.sql) answers the usual RCA questions:
+  one call or a pattern, which stage fails, where the time goes, and whether bad transcription
+  is behind "NOT FOUND" answers.
+- Full guide: [`docs/VOICE_PIPELINE.md`](docs/VOICE_PIPELINE.md). RCA format:
+  [`docs/rca/RCA_TEMPLATE.md`](docs/rca/RCA_TEMPLATE.md).
+
 ## Quick Start
 
 1. **Clone the repository**

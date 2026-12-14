@@ -48,6 +48,17 @@ class Settings(BaseSettings):
 
     ALLOWED_ORIGINS: list[str] = ["http://localhost:3000"]
 
+    # Voice pipeline (STT -> RAG -> LLM -> TTS)
+    VOICE_STT_PROVIDER: str = "faster_whisper"  # faster_whisper | gemini
+    WHISPER_MODEL_SIZE: str = "base"  # tiny | base | small (bigger = better Hindi, slower)
+    WHISPER_DEVICE: str = "cpu"
+    WHISPER_COMPUTE_TYPE: str = "int8"
+    VOICE_TTS_PROVIDER: str = "edge"  # edge | none
+    VOICE_MAX_AUDIO_MB: int = 10
+    VOICE_LLM_TIMEOUT_SECONDS: float = 30.0
+    # Lets a request pass ?fault=... to break one stage on purpose. Keep off in production.
+    VOICE_FAULT_INJECTION_ENABLED: bool = False
+
     def get_allowed_origins(self) -> list[str]:
         origins = list(self.ALLOWED_ORIGINS) if isinstance(self.ALLOWED_ORIGINS, list) else [str(self.ALLOWED_ORIGINS)]
         if self.FRONTEND_URL and self.FRONTEND_URL not in origins:

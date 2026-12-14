@@ -12,7 +12,8 @@ import {
   ExperimentRunRequest,
   HealthStatus,
   ComparisonResult,
-  Source
+  Source,
+  VoiceTurnResponse
 } from '@/types';
 
 export const api = axios.create({
@@ -91,6 +92,18 @@ export const apiClient = {
       if (conversation_id) url.searchParams.append('conversation_id', conversation_id);
       return new EventSource(url.toString());
     }
+  },
+  voice: {
+    turn: async (audio: Blob, conversation_id?: string, fault?: string): Promise<VoiceTurnResponse> => {
+      const form = new FormData();
+      const ext = audio.type.includes('ogg') ? 'ogg' : audio.type.includes('mp4') ? 'm4a' : 'webm';
+      form.append('audio', audio, `question.${ext}`);
+      if (conversation_id) form.append('conversation_id', conversation_id);
+      if (fault) form.append('fault', fault);
+      return api.post<VoiceTurnResponse>('/api/voice/turn', form).then((r) => r.data);
+    },
+    faults: async (): Promise<{ enabled: boolean; faults: Record<string, string> }> =>
+      api.get('/api/voice/faults').then((r) => r.data)
   },
   feedback: {
     submit: async (message_id: string, rating: number, text?: string): Promise<any> =>

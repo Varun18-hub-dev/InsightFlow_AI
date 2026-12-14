@@ -28,7 +28,8 @@ import {
   Info
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Conversation, Source, MessageMetadata } from "@/types";
+import { Conversation, Source, MessageMetadata, VoiceTurnResponse } from "@/types";
+import { VoiceButton } from "@/components/chat/VoiceButton";
 import { parseUtcDate } from "@/lib/utils";
 
 interface DisplayMessage {
@@ -53,6 +54,8 @@ export default function ChatPage() {
   const [isLoadingConv, setIsLoadingConv] = useState(false);
   const [expandedContexts, setExpandedContexts] = useState<Record<string, boolean>>({});
   const [expandedTransparency, setExpandedTransparency] = useState<Record<number, boolean>>({});
+  const [voiceFaults, setVoiceFaults] = useState<Record<string, string>>({});
+  const [voiceFault, setVoiceFault] = useState("");
 
   const endRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<EventSource | null>(null);
@@ -356,6 +359,52 @@ export default function ChatPage() {
       streamRef.current = null;
       setIsStreaming(false);
     };
+  };
+
+  // Fault injection menu (only shown when the backend has VOICE_FAULT_INJECTION_ENABLED=true)
+  useEffect(() => {
+    apiClient.voice
+      .faults()
+      .then((r) => setVoiceFaults(r.enabled ? r.faults : {}))
+      .catch(() => setVoiceFaults({}));
+  }, []);
+
+  const handleVoiceResult = (res: VoiceTurnResponse) => {
+    setIsStreaming(false);
+    if (!res.transcript) {
+      toast.error(`Voice turn failed at ${res.failed_stage || "unknown"} stage: ${res.error || ""}`);
+      return;
+    }
+    const userMsg: DisplayMessage = {
+      role: "user",
+      content: `🎤 ${res.transcript}`,
+      createdAt: new Date().toISOString()
+    };
+    const assistantMsg: DisplayMessage = {
+      id: res.message_id || undefined,
+      role: "assistant",
+      content: res.answer || `⚠️ Failed at ${res.failed_stage} stage: ${res.error}`,
+      sources: res.sources || [],
+      metadata: {
+        intent: "Voice QA",
+        voice: true,
+        voice_status: res.status,
+        voice_failed_stage: res.failed_stage,
+        stt_language: res.stt.language,
+        stt_avg_logprob: res.stt.avg_logprob,
+        voice_timings: res.timings,
+        sources_count: res.sources?.length || 0,
+        response_time_seconds: res.timings.total_ms ? +(res.timings.total_ms / 1000).toFixed(2) : undefined
+      },
+      createdAt: new Date().toISOString()
+    };
+    setMessages((prev) => [...prev, userMsg, assistantMsg]);
+    if (res.status === "degraded") toast("Answer ready, but speech failed at the TTS stage");
+    if (res.conversation_id) {
+      loadedConversationIdRef.current = res.conversation_id;
+      if (!activeConversationId) setActiveConversationId(res.conversation_id);
+      loadConversations();
+    }
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
@@ -756,6 +805,10 @@ export default function ChatPage() {
                               </div>
                             </div>
 
+                            {msg.metadata?.voice_timings && (
+                              <VoiceStageBar meta={msg.metadata} />
+                            )}
+
                             <div className="flex flex-wrap items-center justify-between text-[11px] text-gray-500 pt-1 border-t border-gray-200/60 gap-1">
                               <span className="flex items-center gap-1 truncate">
                                 <Bot className="h-3 w-3 text-primary shrink-0" />
@@ -822,6 +875,29 @@ export default function ChatPage() {
         {/* Input Bar */}
         <div className="p-4 border-t border-gray-200 bg-white shrink-0">
           <form onSubmit={handleFormSubmit} className="max-w-3xl mx-auto flex gap-2">
+            <VoiceButton
+              conversationId={activeConversationId || undefined}
+              fault={voiceFault || undefined}
+              disabled={isStreaming}
+              onStart={() => setIsStreaming(true)}
+              onResult={handleVoiceResult}
+              onError={() => setIsStreaming(false)}
+            />
+            {Object.keys(voiceFaults).length > 0 && (
+              <select
+                value={voiceFault}
+                onChange={(e) => setVoiceFault(e.target.value)}
+                title="Inject a fault into the next voice turn"
+                className="h-10 shrink-0 rounded-xl border border-amber-200 bg-amber-50 px-2 text-xs text-amber-800"
+              >
+                <option value="">No fault</option>
+                {Object.entries(voiceFaults).map(([k, desc]) => (
+                  <option key={k} value={k} title={desc}>
+                    {k}
+                  </option>
+                ))}
+              </select>
+            )}
             <input
               type="text"
               value={input}
@@ -936,6 +1012,50 @@ function ConversationItem({
         >
           <Trash2 className="h-3 w-3" />
         </button>
+      </div>
+    </div>
+  );
+}
+// Per-stage latency of a voice turn: STT -> retrieval -> rerank -> LLM -> TTS
+function VoiceStageBar({ meta }: { meta: MessageMetadata }) {
+  const t = meta.voice_timings || {};
+  const stages: { key: string; label: string; color: string }[] = [
+    { key: "stt_ms", label: "STT", color: "bg-sky-400" },
+    { key: "retrieval_ms", label: "Retrieval", color: "bg-violet-400" },
+    { key: "rerank_ms", label: "Rerank", color: "bg-fuchsia-400" },
+    { key: "llm_ms", label: "LLM", color: "bg-amber-400" },
+    { key: "tts_ms", label: "TTS", color: "bg-emerald-400" }
+  ];
+  const total = stages.reduce((sum, s) => sum + (t[s.key] || 0), 0) || 1;
+  const failed = meta.voice_failed_stage as string | undefined;
+  return (
+    <div className="space-y-1.5 pt-1">
+      <div className="flex items-center justify-between text-[11px] text-gray-500">
+        <span>
+          Voice pipeline
+          {meta.stt_language ? ` · heard ${meta.stt_language}` : ""}
+          {typeof meta.stt_avg_logprob === "number" ? ` · STT conf ${meta.stt_avg_logprob.toFixed(2)}` : ""}
+        </span>
+        {failed && (
+          <span className="text-red-600 font-medium">
+            {meta.voice_status === "degraded" ? "degraded" : "failed"} at {failed}
+          </span>
+        )}
+      </div>
+      <div className="flex h-2 w-full overflow-hidden rounded-full bg-gray-100">
+        {stages.map((s) =>
+          t[s.key] ? (
+            <div key={s.key} className={s.color} style={{ width: `${(100 * t[s.key]) / total}%` }} />
+          ) : null
+        )}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-gray-500">
+        {stages.map((s) => (
+          <span key={s.key} className={failed && s.key.startsWith(failed) ? "text-red-600 font-semibold" : ""}>
+            <span className={`inline-block h-1.5 w-1.5 rounded-full mr-1 ${s.color}`} />
+            {s.label} {t[s.key] != null ? `${t[s.key]}ms` : "–"}
+          </span>
+        ))}
       </div>
     </div>
   );
