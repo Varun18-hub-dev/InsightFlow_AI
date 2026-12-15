@@ -220,7 +220,7 @@ def test_whisper_receives_vocabulary_hint(monkeypatch):
     seen = {}
 
     class FakeInfo:
-        language, language_probability = "en", 0.98
+        language, language_probability, all_language_probs = "en", 0.98, [("en", 0.98)]
 
     class FakeSeg:
         text, avg_logprob, no_speech_prob = " what is an SLM", -0.2, 0.01
@@ -235,7 +235,7 @@ def test_whisper_receives_vocabulary_hint(monkeypatch):
     monkeypatch.setattr(FasterWhisperSTT, "_model", FakeModel())
     tr = FasterWhisperSTT()._transcribe_sync(np.zeros(16000, dtype=np.float32))
     assert seen["hotwords"] == "SLM, LLM"
-    assert "SLM" in seen["initial_prompt"]
+    assert "initial_prompt" not in seen  # it leaked into transcripts; hotwords only now
     assert tr.text == "what is an SLM"
 
 
@@ -289,23 +289,29 @@ async def test_pipeline_expands_acronym_and_answers_deterministically():
     assert "wording differs" in llm.prompts[-1]["content"]
 
 
-def _fake_whisper(detected, probs, seen):
-    class FakeInfo:
-        language, language_probability = detected, probs.get(detected, 0.0)
+def _fake_whisper(detected, probs, seen, text=" what is adaptive memory", leak_text=None):
+    calls = []
 
     class FakeSeg:
-        text, avg_logprob, no_speech_prob = " what is adaptive memory", -0.4, 0.01
+        def __init__(self, t):
+            self.text, self.avg_logprob, self.no_speech_prob = t, -0.4, 0.01
 
     class FakeModel:
-        def detect_language(self, audio, vad_filter=False):
-            return detected, probs[detected], list(probs.items())
-
         def transcribe(self, audio, **kw):
+            calls.append(kw)
             seen.update(kw)
-            FakeInfo.language = kw.get("language") or detected
-            return iter([FakeSeg()]), FakeInfo()
+            lang = kw.get("language") or detected
+            info = type("Info", (), {
+                "language": lang,
+                "language_probability": probs.get(lang, 1.0) if kw.get("language") is None else 1.0,
+                "all_language_probs": list(probs.items()),
+            })()
+            out = leak_text if (leak_text and kw.get("hotwords")) else text
+            return iter([FakeSeg(out)]), info
 
-    return FakeModel()
+    m = FakeModel()
+    m.calls = calls
+    return m
 
 
 def test_language_restricted_to_allowed_list(monkeypatch):
@@ -313,35 +319,71 @@ def test_language_restricted_to_allowed_list(monkeypatch):
     from app.voice.stt import FasterWhisperSTT
 
     seen = {}
-    # Whisper thinks Hindi (0.55) but only en/kn are allowed -> English is chosen
     monkeypatch.setattr(settings, "VOICE_LANGUAGES", "en,kn")
-    monkeypatch.setattr(FasterWhisperSTT, "_model",
-                        _fake_whisper("hi", {"hi": 0.55, "en": 0.40, "kn": 0.01}, seen))
+    model = _fake_whisper("hi", {"hi": 0.55, "en": 0.40, "kn": 0.01}, seen)
+    monkeypatch.setattr(FasterWhisperSTT, "_model", model)
     tr = FasterWhisperSTT()._transcribe_sync(np.zeros(16000, dtype=np.float32))
-    assert seen["language"] == "en"
+    assert [c["language"] for c in model.calls] == [None, "en"]  # rerun only because hi not allowed
     assert tr.language == "en" and tr.language_probability == 0.4
 
 
-def test_language_hindi_kept_when_allowed_and_likely(monkeypatch):
+def test_allowed_language_costs_one_pass(monkeypatch):
     from app.core.config import settings
     from app.voice.stt import FasterWhisperSTT
 
     seen = {}
     monkeypatch.setattr(settings, "VOICE_LANGUAGES", "en,hi")
-    monkeypatch.setattr(FasterWhisperSTT, "_model",
-                        _fake_whisper("hi", {"hi": 0.9, "en": 0.08}, seen))
-    FasterWhisperSTT()._transcribe_sync(np.zeros(16000, dtype=np.float32))
-    assert seen["language"] == "hi"
+    model = _fake_whisper("hi", {"hi": 0.9, "en": 0.08}, seen)
+    monkeypatch.setattr(FasterWhisperSTT, "_model", model)
+    tr = FasterWhisperSTT()._transcribe_sync(np.zeros(16000, dtype=np.float32))
+    assert len(model.calls) == 1 and tr.language == "hi"
 
 
-def test_single_language_skips_detection(monkeypatch):
+def test_single_language_is_forced(monkeypatch):
     from app.core.config import settings
     from app.voice.stt import FasterWhisperSTT
 
     seen = {}
-    model = _fake_whisper("hi", {"hi": 0.9, "en": 0.1}, seen)
-    model.detect_language = None  # must not be called
     monkeypatch.setattr(settings, "VOICE_LANGUAGES", "en")
+    model = _fake_whisper("hi", {"hi": 0.9, "en": 0.1}, seen)
     monkeypatch.setattr(FasterWhisperSTT, "_model", model)
     FasterWhisperSTT()._transcribe_sync(np.zeros(16000, dtype=np.float32))
-    assert seen["language"] == "en"
+    assert [c["language"] for c in model.calls] == ["en"]
+
+
+def test_prompt_leak_is_detected_and_retried_without_hints(monkeypatch):
+    from app.core.config import settings
+    from app.voice.stt import FasterWhisperSTT
+
+    seen = {}
+    monkeypatch.setattr(settings, "VOICE_LANGUAGES", "en")
+    monkeypatch.setattr(settings, "VOICE_STT_VOCAB", "SLM, SLMs, LLM, RAG")
+    model = _fake_whisper("en", {"en": 0.99}, seen, text=" what is SLM",
+                          leak_text=" SLM, SLMs, LLM, SLMs, SLMs, LLM, SLMs, SLMs,")
+    monkeypatch.setattr(FasterWhisperSTT, "_model", model)
+    tr = FasterWhisperSTT()._transcribe_sync(np.zeros(16000, dtype=np.float32))
+    assert [c["hotwords"] for c in model.calls] == ["SLM, SLMs, LLM, RAG", None]
+    assert tr.text == "what is SLM"
+
+
+@pytest.mark.parametrize("text,leak", [
+    ("SLM, SLMs, LLM, SLMs, SLMs, LLM, SLMs, SLMs,", True),
+    ("what is SLM", False),
+    ("why do SLMs and LLMs differ in memory use", False),
+    ("the the the the the the the", True),
+    ("ok", False),
+])
+def test_looks_like_prompt_leak(text, leak):
+    from app.voice.stt import FasterWhisperSTT
+
+    assert FasterWhisperSTT.looks_like_prompt_leak(text, ["SLM", "SLMs", "LLM", "RAG"]) is leak
+
+
+@pytest.mark.parametrize("answer,expected", [
+    ("I could not find sufficient information in the provided documents to define it.", "not_found"),
+    ("The documents do not mention a refund period.", "not_found"),
+    ("Adaptive memory here means moving budget between memories. The paper does not define it "
+     "formally.", "answered"),
+])
+def test_classify_soft_refusals(answer, expected):
+    assert classify_answer(answer) == expected

@@ -8,6 +8,7 @@ model was about it, and how confident it was in the words themselves.
 import asyncio
 import io
 import json
+import re
 import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -85,49 +86,61 @@ class FasterWhisperSTT(BaseSTT):
     def allowed_languages() -> list[str]:
         return [x.strip().lower() for x in settings.VOICE_LANGUAGES.split(",") if x.strip()]
 
-    def _pick_language(self, model, audio: np.ndarray) -> tuple[str | None, float | None]:
-        """Choose the most likely language among the allowed ones.
+    def _run(self, model, audio: np.ndarray, hotwords: str | None):
+        """Transcribe, keeping the language within VOICE_LANGUAGES.
 
-        Returns (language, its probability), or (None, None) to let Whisper decide freely.
+        Whisper detects the language eagerly inside transcribe() and decodes lazily, so we can
+        look at the detection first and, only if it is outside the allowed list, restart with the
+        most likely allowed language. The common case costs nothing extra.
+        Returns (segments list, info, language probability to record).
         """
         allowed = self.allowed_languages()
-        if not allowed:
-            return None, None
-        if len(allowed) == 1:
-            return allowed[0], None
-        detected, detected_prob, all_probs = model.detect_language(audio, vad_filter=True)
-        probs = dict(all_probs)
-        best = max(allowed, key=lambda lang: probs.get(lang, 0.0))
-        if best != detected:
-            logger.info("stt_language_restricted", detected=detected,
-                        detected_prob=round(float(detected_prob), 3), chosen=best,
-                        chosen_prob=round(float(probs.get(best, 0.0)), 3))
-        return best, float(probs.get(best, 0.0))
+        opts = dict(beam_size=1, vad_filter=True, condition_on_previous_text=False,
+                    hotwords=hotwords)
+        forced = allowed[0] if len(allowed) == 1 else None
+        segments, info = model.transcribe(audio, language=forced, **opts)
+        lang_prob = info.language_probability
+        if allowed and forced is None and info.language not in allowed:
+            probs = dict(info.all_language_probs or [])
+            best = max(allowed, key=lambda lang: probs.get(lang, 0.0))
+            logger.info("stt_language_restricted", detected=info.language,
+                        detected_prob=round(float(info.language_probability), 3),
+                        chosen=best, chosen_prob=round(float(probs.get(best, 0.0)), 3))
+            segments, info = model.transcribe(audio, language=best, **opts)
+            lang_prob = probs.get(best, 0.0)
+        return list(segments), info, lang_prob
+
+    @staticmethod
+    def looks_like_prompt_leak(text: str, vocab: list[str]) -> bool:
+        """Whisper sometimes 'transcribes' its hint list instead of the audio, or loops.
+
+        Flags a transcript made mostly of hint words, or one word repeated over and over.
+        """
+        words = re.findall(r"\w+", text.lower())
+        if len(words) < 3:
+            return False
+        vocab_words = {w for term in vocab for w in re.findall(r"\w+", term.lower())}
+        vocab_share = sum(w in vocab_words for w in words) / len(words)
+        unique_share = len(set(words)) / len(words)
+        return vocab_share >= 0.6 or (len(words) >= 6 and unique_share < 0.35)
 
     def _transcribe_sync(self, audio: np.ndarray) -> TranscriptResult:
         model = self._get_model()
-        language, language_prob = self._pick_language(model, audio)
         vocab = self.vocabulary()
         hint = ", ".join(vocab) if vocab else None
-        # initial_prompt nudges Whisper toward these spellings; hotwords boosts them in decoding.
-        segments, info = model.transcribe(
-            audio,
-            language=language,
-            beam_size=1,
-            vad_filter=True,
-            initial_prompt=f"Terms that may come up: {hint}." if hint else None,
-            hotwords=hint,
-        )
-        segments = list(segments)  # generator: the work happens here
+        segments, info, lang_prob = self._run(model, audio, hint)
         text = " ".join(s.text.strip() for s in segments).strip()
+        if hint and self.looks_like_prompt_leak(text, vocab):
+            # The hint list leaked into the transcript; trust the audio alone instead.
+            logger.warning("stt_prompt_leak_retry", leaked_text=text[:200])
+            segments, info, lang_prob = self._run(model, audio, None)
+            text = " ".join(s.text.strip() for s in segments).strip()
         logprobs = [s.avg_logprob for s in segments]
         no_speech = [s.no_speech_prob for s in segments]
         return TranscriptResult(
             text=text,
             language=info.language,
-            language_probability=round(
-                float(language_prob if language_prob is not None else info.language_probability), 4
-            ),
+            language_probability=round(float(lang_prob), 4),
             avg_logprob=round(float(np.mean(logprobs)), 4) if logprobs else None,
             no_speech_prob=round(float(max(no_speech)), 4) if no_speech else None,
             audio_duration_s=round(len(audio) / SAMPLE_RATE, 2),

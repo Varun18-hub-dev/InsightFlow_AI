@@ -59,8 +59,10 @@ When fault injection is on, a dropdown next to the mic picks a fault for the nex
 
 - `VOICE_PRELOAD_STT=true` loads Whisper in the background at startup, so the first voice
   question doesn't pay the model download and load time.
-- `VOICE_STT_VOCAB` lists domain terms Whisper tends to mishear (acronyms, product names).
-  They are passed as `initial_prompt` and `hotwords`. Compare `stt_avg_logprob` and
+- `VOICE_STT_VOCAB` lists a few domain terms Whisper tends to mishear (keep it short).
+  They are passed as `hotwords` only. Passing them as `initial_prompt` made Whisper sometimes
+  return the hint list itself as the transcript ("SLM, SLMs, LLM, SLMs..."), so transcripts made
+  mostly of hint words, or of one word repeated, are now retried without hints. Compare `stt_avg_logprob` and
   `answer_type` for the same question before and after setting it.
 - `VOICE_LANGUAGES=en,hi` restricts language detection to the languages your users speak.
   Short English questions in an Indian accent were otherwise sometimes tagged as Hindi,

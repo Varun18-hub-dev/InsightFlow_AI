@@ -31,7 +31,9 @@ VOICE_ANSWER_INSTRUCTIONS = (
     "\n\nThe question was spoken aloud and transcribed, so it may be informal or use an "
     "acronym the documents spell out in full. If the context covers the topic, answer from it "
     "even when the wording differs from the question. Reply NOT FOUND only when the context "
-    "has nothing relevant. Reply in the same language as the question, in plain sentences."
+    "has nothing relevant. When asked what a term means, explain what it refers to in these "
+    "documents rather than looking for a textbook definition. Reply in the same language as "
+    "the question, in plain sentences."
 )
 STAGES = ("decode", "stt", "retrieval", "rerank", "llm", "tts")
 
@@ -119,10 +121,25 @@ def speakable(answer: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+# Refusals the LLM writes in its own words instead of the "NOT FOUND:" prefix.
+_SOFT_REFUSAL = re.compile(
+    r"\b(could ?n[o']t|cannot|can't|unable to) (find|locate|determine)\b"
+    r"|\b(do|does) not (contain|mention|provide|define)\b"
+    r"|\bnot enough information\b|\binsufficient information\b",
+    re.IGNORECASE,
+)
+
+
 def classify_answer(answer: str) -> str:
-    if not answer.strip():
+    text = answer.strip()
+    if not text:
         return "empty"
-    if answer.strip().upper().startswith(NOT_FOUND_PREFIX):
+    if text.upper().startswith(NOT_FOUND_PREFIX):
+        return "not_found"
+    # Only look at the opening sentence: a real answer may say "the paper does not define X"
+    # later on while still answering.
+    first_sentence = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
+    if _SOFT_REFUSAL.search(first_sentence):
         return "not_found"
     return "answered"
 
