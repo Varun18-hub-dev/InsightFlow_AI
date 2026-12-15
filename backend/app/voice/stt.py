@@ -81,13 +81,38 @@ class FasterWhisperSTT(BaseSTT):
     def vocabulary() -> list[str]:
         return [w.strip() for w in settings.VOICE_STT_VOCAB.split(",") if w.strip()]
 
+    @staticmethod
+    def allowed_languages() -> list[str]:
+        return [x.strip().lower() for x in settings.VOICE_LANGUAGES.split(",") if x.strip()]
+
+    def _pick_language(self, model, audio: np.ndarray) -> tuple[str | None, float | None]:
+        """Choose the most likely language among the allowed ones.
+
+        Returns (language, its probability), or (None, None) to let Whisper decide freely.
+        """
+        allowed = self.allowed_languages()
+        if not allowed:
+            return None, None
+        if len(allowed) == 1:
+            return allowed[0], None
+        detected, detected_prob, all_probs = model.detect_language(audio, vad_filter=True)
+        probs = dict(all_probs)
+        best = max(allowed, key=lambda lang: probs.get(lang, 0.0))
+        if best != detected:
+            logger.info("stt_language_restricted", detected=detected,
+                        detected_prob=round(float(detected_prob), 3), chosen=best,
+                        chosen_prob=round(float(probs.get(best, 0.0)), 3))
+        return best, float(probs.get(best, 0.0))
+
     def _transcribe_sync(self, audio: np.ndarray) -> TranscriptResult:
         model = self._get_model()
+        language, language_prob = self._pick_language(model, audio)
         vocab = self.vocabulary()
         hint = ", ".join(vocab) if vocab else None
         # initial_prompt nudges Whisper toward these spellings; hotwords boosts them in decoding.
         segments, info = model.transcribe(
             audio,
+            language=language,
             beam_size=1,
             vad_filter=True,
             initial_prompt=f"Terms that may come up: {hint}." if hint else None,
@@ -100,7 +125,9 @@ class FasterWhisperSTT(BaseSTT):
         return TranscriptResult(
             text=text,
             language=info.language,
-            language_probability=round(float(info.language_probability), 4),
+            language_probability=round(
+                float(language_prob if language_prob is not None else info.language_probability), 4
+            ),
             avg_logprob=round(float(np.mean(logprobs)), 4) if logprobs else None,
             no_speech_prob=round(float(max(no_speech)), 4) if no_speech else None,
             audio_duration_s=round(len(audio) / SAMPLE_RATE, 2),

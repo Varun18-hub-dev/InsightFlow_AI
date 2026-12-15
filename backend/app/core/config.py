@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     VOICE_PRELOAD_STT: bool = True
     # Comma-separated domain terms Whisper tends to mishear, e.g. "SLM, LLM, RAG, episodic"
     VOICE_STT_VOCAB: str = ""
+    # Languages users actually speak, best first. Whisper's detection is restricted to these,
+    # so a short English question in an Indian accent isn't tagged as Hindi. Empty = any.
+    VOICE_LANGUAGES: str = "en,hi"
+    VOICE_LLM_TEMPERATURE: float = 0.0
+    # Extra acronyms to expand before retrieval, e.g. "KD=knowledge distillation; TCS=Tata Consultancy"
+    QUERY_ACRONYMS: str = ""
     VOICE_TTS_PROVIDER: str = "edge"  # edge | none
     VOICE_MAX_AUDIO_MB: int = 10
     VOICE_LLM_TIMEOUT_SECONDS: float = 30.0

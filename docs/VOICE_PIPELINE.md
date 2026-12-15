@@ -62,6 +62,13 @@ When fault injection is on, a dropdown next to the mic picks a fault for the nex
 - `VOICE_STT_VOCAB` lists domain terms Whisper tends to mishear (acronyms, product names).
   They are passed as `initial_prompt` and `hotwords`. Compare `stt_avg_logprob` and
   `answer_type` for the same question before and after setting it.
+- `VOICE_LANGUAGES=en,hi` restricts language detection to the languages your users speak.
+  Short English questions in an Indian accent were otherwise sometimes tagged as Hindi,
+  which also made TTS read an English answer with a Hindi voice.
+- Acronyms in the question are expanded before retrieval (`app/retrieval/query_expansion.py`,
+  extra ones via `QUERY_ACRONYMS`), because documents usually spell terms out.
+- Voice answers use `VOICE_LLM_TEMPERATURE=0` and a voice-only prompt addition, so the same
+  question gets the same answer. The shared RAG prompt used by text chat is unchanged.
 
 ## Faults
 

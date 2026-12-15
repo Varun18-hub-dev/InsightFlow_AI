@@ -231,8 +231,117 @@ def test_whisper_receives_vocabulary_hint(monkeypatch):
             return iter([FakeSeg()]), FakeInfo()
 
     monkeypatch.setattr(settings, "VOICE_STT_VOCAB", "SLM, LLM")
+    monkeypatch.setattr(settings, "VOICE_LANGUAGES", "en")
     monkeypatch.setattr(FasterWhisperSTT, "_model", FakeModel())
     tr = FasterWhisperSTT()._transcribe_sync(np.zeros(16000, dtype=np.float32))
     assert seen["hotwords"] == "SLM, LLM"
     assert "SLM" in seen["initial_prompt"]
     assert tr.text == "what is an SLM"
+
+
+# --- acronym expansion, language restriction, deterministic answers ---
+
+def test_expand_query_adds_long_form():
+    from app.retrieval.query_expansion import expand_query
+
+    q, found = expand_query("What is SLM?")
+    assert found == {"SLM": "small language model"}
+    assert "small language model" in q
+    q, found = expand_query("Why do SLMs need memory?")
+    assert "SLM" in found
+    # long form already present, lowercase word, unknown acronym: no change
+    assert expand_query("What is a small language model (SLM)?")[1] == {}
+    assert expand_query("a slim model")[1] == {}
+    assert expand_query("What is XYZ?") == ("What is XYZ?", {})
+
+
+def test_expand_query_reads_custom_acronyms(monkeypatch):
+    from app.core.config import settings
+    from app.retrieval.query_expansion import expand_query
+
+    monkeypatch.setattr(settings, "QUERY_ACRONYMS", "TCS=Tata Consultancy Services; bad")
+    assert expand_query("Where is TCS?")[1] == {"TCS": "Tata Consultancy Services"}
+
+
+class RecordingRetriever(FakeRetriever):
+    queries: list = []
+
+    async def retrieve(self, query, filters=None, final_top_k=20):
+        RecordingRetriever.queries.append(query)
+        return await super().retrieve(query, filters, final_top_k)
+
+
+class RecordingLLM(FakeLLM):
+    async def chat(self, messages, **kw):
+        self.kwargs = kw
+        return await super().chat(messages, **kw)
+
+
+async def test_pipeline_expands_acronym_and_answers_deterministically():
+    llm = RecordingLLM()
+    RecordingRetriever.queries = []
+    p = make_pipeline(stt=FakeSTT(text="What is SLM?"), llm=llm)
+    p.retriever_factory = RecordingRetriever
+    res = await run(p)
+    assert "small language model" in RecordingRetriever.queries[0]
+    assert res.record.transcript == "What is SLM?"  # stored transcript stays what was heard
+    assert llm.kwargs["temperature"] == 0.0
+    assert "wording differs" in llm.prompts[-1]["content"]
+
+
+def _fake_whisper(detected, probs, seen):
+    class FakeInfo:
+        language, language_probability = detected, probs.get(detected, 0.0)
+
+    class FakeSeg:
+        text, avg_logprob, no_speech_prob = " what is adaptive memory", -0.4, 0.01
+
+    class FakeModel:
+        def detect_language(self, audio, vad_filter=False):
+            return detected, probs[detected], list(probs.items())
+
+        def transcribe(self, audio, **kw):
+            seen.update(kw)
+            FakeInfo.language = kw.get("language") or detected
+            return iter([FakeSeg()]), FakeInfo()
+
+    return FakeModel()
+
+
+def test_language_restricted_to_allowed_list(monkeypatch):
+    from app.core.config import settings
+    from app.voice.stt import FasterWhisperSTT
+
+    seen = {}
+    # Whisper thinks Hindi (0.55) but only en/kn are allowed -> English is chosen
+    monkeypatch.setattr(settings, "VOICE_LANGUAGES", "en,kn")
+    monkeypatch.setattr(FasterWhisperSTT, "_model",
+                        _fake_whisper("hi", {"hi": 0.55, "en": 0.40, "kn": 0.01}, seen))
+    tr = FasterWhisperSTT()._transcribe_sync(np.zeros(16000, dtype=np.float32))
+    assert seen["language"] == "en"
+    assert tr.language == "en" and tr.language_probability == 0.4
+
+
+def test_language_hindi_kept_when_allowed_and_likely(monkeypatch):
+    from app.core.config import settings
+    from app.voice.stt import FasterWhisperSTT
+
+    seen = {}
+    monkeypatch.setattr(settings, "VOICE_LANGUAGES", "en,hi")
+    monkeypatch.setattr(FasterWhisperSTT, "_model",
+                        _fake_whisper("hi", {"hi": 0.9, "en": 0.08}, seen))
+    FasterWhisperSTT()._transcribe_sync(np.zeros(16000, dtype=np.float32))
+    assert seen["language"] == "hi"
+
+
+def test_single_language_skips_detection(monkeypatch):
+    from app.core.config import settings
+    from app.voice.stt import FasterWhisperSTT
+
+    seen = {}
+    model = _fake_whisper("hi", {"hi": 0.9, "en": 0.1}, seen)
+    model.detect_language = None  # must not be called
+    monkeypatch.setattr(settings, "VOICE_LANGUAGES", "en")
+    monkeypatch.setattr(FasterWhisperSTT, "_model", model)
+    FasterWhisperSTT()._transcribe_sync(np.zeros(16000, dtype=np.float32))
+    assert seen["language"] == "en"

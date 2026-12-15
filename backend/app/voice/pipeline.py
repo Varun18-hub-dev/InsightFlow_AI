@@ -17,6 +17,7 @@ import structlog
 
 from app.core.config import settings
 from app.core.prompt_manager import prompt_manager
+from app.retrieval.query_expansion import expand_query
 from app.voice import faults
 from app.voice.stt import BaseSTT, decode_audio
 from app.voice.tts import BaseTTS
@@ -24,6 +25,14 @@ from app.voice.tts import BaseTTS
 logger = structlog.get_logger()
 
 NOT_FOUND_PREFIX = "NOT FOUND:"
+
+# Appended to the shared RAG prompt for voice only, so text-chat benchmarks are unaffected.
+VOICE_ANSWER_INSTRUCTIONS = (
+    "\n\nThe question was spoken aloud and transcribed, so it may be informal or use an "
+    "acronym the documents spell out in full. If the context covers the topic, answer from it "
+    "even when the wording differs from the question. Reply NOT FOUND only when the context "
+    "has nothing relevant. Reply in the same language as the question, in plain sentences."
+)
 STAGES = ("decode", "stt", "retrieval", "rerank", "llm", "tts")
 
 
@@ -218,20 +227,25 @@ class VoicePipeline:
         if not text.strip():
             raise StageError("stt", ValueError("Empty transcript (silence, noise, or unsupported language)"))
 
-        # 3. Retrieval
+        # 3. Retrieval (acronyms expanded: documents spell out what speech abbreviates)
+        query, expansions = expand_query(text)
+        if expansions:
+            logger.info("voice_query_expanded", expansions=expansions)
         filters = {"user_id": user_id}
         if fault == "retrieval_empty":
             filters = {"user_id": "00000000-0000-0000-0000-000000000000"}
         retriever = self.retriever_factory(db)
         retrieved = await self._timed(
             rec, "retrieval",
-            retriever.retrieve(query=text, filters=filters, final_top_k=settings.TOP_K_RETRIEVAL),
+            retriever.retrieve(query=query, filters=filters, final_top_k=settings.TOP_K_RETRIEVAL),
         )
         rec.retrieved_count = len(retrieved)
         rec.top_score = round(float(max(c.score for c in retrieved)), 4) if retrieved else None
 
         # 4. Rerank
-        reranked = await self._timed(rec, "rerank", self.reranker.rerank(text, retrieved, top_k=settings.TOP_K_RERANK))
+        reranked = await self._timed(
+            rec, "rerank", self.reranker.rerank(query, retrieved, top_k=settings.TOP_K_RERANK)
+        )
         rec.reranked_count = len(reranked)
 
         context_parts = []
@@ -252,17 +266,20 @@ class VoicePipeline:
         result.context_characters = sum(len(p) for p in context_parts)
         context = "\n\n---\n\n".join(context_parts) if context_parts else "No context available."
         system_prompt = prompt_manager.get_prompt("rag", "system")
-        answer_prompt = prompt_manager.render("rag", "answer", context=context, question=text)
-        answer_prompt += "\n\nThe question was spoken aloud. Reply in the same language as the question, in plain sentences."
+        answer_prompt = prompt_manager.render("rag", "answer", context=context, question=query)
+        answer_prompt += VOICE_ANSWER_INSTRUCTIONS
         rec.llm_model = self.llm.get_model_name() if hasattr(self.llm, "get_model_name") else None
         timeout = faults.LLM_TIMEOUT_FAULT_SECONDS if fault == "llm_timeout" else settings.VOICE_LLM_TIMEOUT_SECONDS
         answer = await self._timed(
             rec, "llm",
             asyncio.wait_for(
-                self.llm.chat([
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": answer_prompt},
-                ]),
+                self.llm.chat(
+                    [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": answer_prompt},
+                    ],
+                    temperature=settings.VOICE_LLM_TEMPERATURE,
+                ),
                 timeout=timeout,
             ),
         )

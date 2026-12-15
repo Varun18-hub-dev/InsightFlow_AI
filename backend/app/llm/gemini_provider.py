@@ -86,7 +86,8 @@ class GeminiProvider(BaseLLMProvider):
             model=self.model_name,
             message_count=len(messages),
         )
-        response = await self.client.ainvoke(lc_msgs)
+        call_kwargs = {"temperature": kwargs["temperature"]} if "temperature" in kwargs else {}
+        response = await self.client.ainvoke(lc_msgs, **call_kwargs)
         text_content = self._extract_text(response.content)
         elapsed = round(time.time() - start, 3)
         logger.info(
