@@ -19,7 +19,6 @@ setup_logging()
 logger = structlog.get_logger()
 
 
-@asynccontextmanager
 async def _preload_stt():
     from app.voice.stt import preload_stt
 
@@ -29,6 +28,7 @@ async def _preload_stt():
         logger.warning("stt_preload_failed", error=str(e))
 
 
+@asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
     validate_prompts_on_startup()
