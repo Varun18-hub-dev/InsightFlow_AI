@@ -112,7 +112,7 @@ async def voice_turn(
             asst = Message(
                 conversation_id=conv.id, user_id=current_user.id, role="assistant",
                 content=rec.answer, sources=result.sources,
-                msg_metadata=_voice_metadata(rec, len(result.sources)),
+                msg_metadata=_voice_metadata(rec, len(result.sources), result.context_characters),
             )
             db.add(asst)
             await db.flush()
@@ -139,6 +139,12 @@ async def voice_turn(
         "answer": rec.answer,
         "answer_type": rec.answer_type,
         "sources": result.sources,
+        "retrieval": {
+            "retrieved_count": rec.retrieved_count,
+            "reranked_count": rec.reranked_count,
+            "top_score": rec.top_score,
+            "context_characters": result.context_characters or None,
+        },
         "stt": {
             "provider": rec.stt_provider,
             "language": rec.stt_language,
@@ -188,7 +194,7 @@ async def get_voice_turn(
 STAGE_KEYS = ("decode", "stt", "retrieval", "rerank", "llm", "tts", "total")
 
 
-def _voice_metadata(rec, sources_count: int) -> dict:
+def _voice_metadata(rec, sources_count: int, context_characters: int = 0) -> dict:
     """Metadata stored on the assistant message so the chat UI can show the stage breakdown."""
     return {
         "voice": True,
@@ -197,6 +203,8 @@ def _voice_metadata(rec, sources_count: int) -> dict:
         "retrieved_count": rec.retrieved_count,
         "reranked_count": rec.reranked_count,
         "sources_count": sources_count,
+        "context_characters": context_characters or None,
+        "response_time_seconds": round(rec.total_ms / 1000, 2) if rec.total_ms else None,
         "stt_language": rec.stt_language,
         "stt_avg_logprob": rec.stt_avg_logprob,
         "voice_status": rec.status,

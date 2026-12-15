@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 import structlog
@@ -19,11 +20,23 @@ logger = structlog.get_logger()
 
 
 @asynccontextmanager
+async def _preload_stt():
+    from app.voice.stt import preload_stt
+
+    try:
+        await asyncio.to_thread(preload_stt)
+    except Exception as e:  # noqa: BLE001 - voice is optional; never block startup
+        logger.warning("stt_preload_failed", error=str(e))
+
+
 async def lifespan(app: FastAPI):
     # Startup
     validate_prompts_on_startup()
     await init_db()
     setup_langsmith()
+    if settings.VOICE_PRELOAD_STT:
+        # Load Whisper in the background so the first voice question isn't a cold start.
+        app.state.stt_preload_task = asyncio.create_task(_preload_stt())
     if settings.MLFLOW_TRACKING_URI:
         get_mlflow_service()._setup()
     yield

@@ -194,6 +194,12 @@ export interface VoiceTurnResponse {
   answer: string | null;
   answer_type: 'answered' | 'not_found' | 'empty' | null;
   sources: Source[];
+  retrieval?: {
+    retrieved_count: number | null;
+    reranked_count: number | null;
+    top_score: number | null;
+    context_characters: number | null;
+  };
   stt: {
     provider: string | null;
     language: string | null;

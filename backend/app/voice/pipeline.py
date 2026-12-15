@@ -80,6 +80,7 @@ class VoiceTurnRecord:
 class VoiceTurnResult:
     record: VoiceTurnRecord
     sources: list[dict] = field(default_factory=list)
+    context_characters: int = 0
     audio: bytes | None = None
     audio_mime: str | None = None
 
@@ -91,9 +92,19 @@ class StageError(Exception):
         self.original = original
 
 
+_DOC_REF = r"\.(?:pdf|docx?|txt|md|csv|pptx?|xlsx?)\b"
+
+
 def speakable(answer: str) -> str:
-    """Turn the RAG answer into something worth saying out loud."""
-    text = re.sub(r"\(\s*Source:[^)]*\)", "", answer)
+    """Turn the RAG answer into something worth saying out loud.
+
+    Drops citations in any form the LLM uses: (Source: a.pdf, Page 2), [Source: ...],
+    (*a.pdf*, Page 3 and Page 6), (a.pdf, p. 4), plus leftover markdown symbols.
+    """
+    text = re.sub(r"[\(\[][^\)\]]*?(?:Source:|" + _DOC_REF + r")[^\)\]]*[\)\]]", "", answer,
+                  flags=re.IGNORECASE)
+    text = re.sub(r"[*_`#]+", "", text)
+    text = re.sub(r"\s+([.,;:!?])", r"\1", text)
     if text.strip().upper().startswith(NOT_FOUND_PREFIX):
         text = "Sorry, I couldn't find that in your documents. " + text.strip()[len(NOT_FOUND_PREFIX):]
     return re.sub(r"\s+", " ", text).strip()
@@ -238,6 +249,7 @@ class VoicePipeline:
             })
 
         # 5. LLM
+        result.context_characters = sum(len(p) for p in context_parts)
         context = "\n\n---\n\n".join(context_parts) if context_parts else "No context available."
         system_prompt = prompt_manager.get_prompt("rag", "system")
         answer_prompt = prompt_manager.render("rag", "answer", context=context, question=text)

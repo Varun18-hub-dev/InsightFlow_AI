@@ -55,6 +55,14 @@ Open the chat page, click the mic, ask a question about an uploaded document, cl
 When fault injection is on, a dropdown next to the mic picks a fault for the next turn. The
 "Transparency" panel on each voice answer shows a per-stage latency bar.
 
+## Tuning
+
+- `VOICE_PRELOAD_STT=true` loads Whisper in the background at startup, so the first voice
+  question doesn't pay the model download and load time.
+- `VOICE_STT_VOCAB` lists domain terms Whisper tends to mishear (acronyms, product names).
+  They are passed as `initial_prompt` and `hotwords`. Compare `stt_avg_logprob` and
+  `answer_type` for the same question before and after setting it.
+
 ## Faults
 
 | Fault             | What it simulates                    | Where it should show up                        |

@@ -8,6 +8,7 @@ model was about it, and how confident it was in the words themselves.
 import asyncio
 import io
 import json
+import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -55,22 +56,43 @@ class FasterWhisperSTT(BaseSTT):
 
     name = "faster_whisper"
     _model = None
+    _lock = threading.Lock()  # startup preload and a first request must not load it twice
 
     def _get_model(self):
         if FasterWhisperSTT._model is None:
-            from faster_whisper import WhisperModel
+            with FasterWhisperSTT._lock:
+                if FasterWhisperSTT._model is None:
+                    import time
 
-            logger.info("whisper_model_loading", size=settings.WHISPER_MODEL_SIZE)
-            FasterWhisperSTT._model = WhisperModel(
-                settings.WHISPER_MODEL_SIZE,
-                device=settings.WHISPER_DEVICE,
-                compute_type=settings.WHISPER_COMPUTE_TYPE,
-            )
+                    from faster_whisper import WhisperModel
+
+                    t0 = time.perf_counter()
+                    logger.info("whisper_model_loading", size=settings.WHISPER_MODEL_SIZE)
+                    FasterWhisperSTT._model = WhisperModel(
+                        settings.WHISPER_MODEL_SIZE,
+                        device=settings.WHISPER_DEVICE,
+                        compute_type=settings.WHISPER_COMPUTE_TYPE,
+                    )
+                    logger.info("whisper_model_loaded",
+                                seconds=round(time.perf_counter() - t0, 1))
         return FasterWhisperSTT._model
+
+    @staticmethod
+    def vocabulary() -> list[str]:
+        return [w.strip() for w in settings.VOICE_STT_VOCAB.split(",") if w.strip()]
 
     def _transcribe_sync(self, audio: np.ndarray) -> TranscriptResult:
         model = self._get_model()
-        segments, info = model.transcribe(audio, beam_size=1, vad_filter=True)
+        vocab = self.vocabulary()
+        hint = ", ".join(vocab) if vocab else None
+        # initial_prompt nudges Whisper toward these spellings; hotwords boosts them in decoding.
+        segments, info = model.transcribe(
+            audio,
+            beam_size=1,
+            vad_filter=True,
+            initial_prompt=f"Terms that may come up: {hint}." if hint else None,
+            hotwords=hint,
+        )
         segments = list(segments)  # generator: the work happens here
         text = " ".join(s.text.strip() for s in segments).strip()
         logprobs = [s.avg_logprob for s in segments]
@@ -131,6 +153,12 @@ def _to_wav_bytes(audio: np.ndarray) -> bytes:
         w.setframerate(SAMPLE_RATE)
         w.writeframes(pcm.tobytes())
     return buf.getvalue()
+
+
+def preload_stt() -> None:
+    """Load the local Whisper model ahead of the first request (blocking; run in a thread)."""
+    if settings.VOICE_STT_PROVIDER.lower() == "faster_whisper":
+        FasterWhisperSTT()._get_model()
 
 
 def get_stt(name: str | None = None) -> BaseSTT:

@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     WHISPER_MODEL_SIZE: str = "base"  # tiny | base | small (bigger = better Hindi, slower)
     WHISPER_DEVICE: str = "cpu"
     WHISPER_COMPUTE_TYPE: str = "int8"
+    # Load Whisper at server startup instead of on the first voice request (avoids a cold start).
+    VOICE_PRELOAD_STT: bool = True
+    # Comma-separated domain terms Whisper tends to mishear, e.g. "SLM, LLM, RAG, episodic"
+    VOICE_STT_VOCAB: str = ""
     VOICE_TTS_PROVIDER: str = "edge"  # edge | none
     VOICE_MAX_AUDIO_MB: int = 10
     VOICE_LLM_TIMEOUT_SECONDS: float = 30.0

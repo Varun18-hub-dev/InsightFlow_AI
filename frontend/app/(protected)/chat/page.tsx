@@ -394,6 +394,9 @@ export default function ChatPage() {
         stt_avg_logprob: res.stt.avg_logprob,
         voice_timings: res.timings,
         sources_count: res.sources?.length || 0,
+        retrieved_count: res.retrieval?.retrieved_count ?? undefined,
+        reranked_count: res.retrieval?.reranked_count ?? undefined,
+        context_characters: res.retrieval?.context_characters ?? undefined,
         response_time_seconds: res.timings.total_ms ? +(res.timings.total_ms / 1000).toFixed(2) : undefined
       },
       createdAt: new Date().toISOString()
@@ -786,13 +789,17 @@ export default function ChatPage() {
                               <div className="bg-white p-2 rounded-lg border border-gray-100 min-w-0">
                                 <div className="text-gray-400 font-medium">Retrieved Chunks</div>
                                 <div className="font-semibold text-gray-900 mt-0.5">
-                                  {msg.metadata?.retrieved_count ?? (msg.sources?.length ? msg.sources.length * 3 : 18)} chunks
+                                  {msg.metadata?.retrieved_count != null ? `${msg.metadata.retrieved_count} chunks` : "—"}
                                 </div>
                               </div>
                               <div className="bg-white p-2 rounded-lg border border-gray-100 min-w-0">
                                 <div className="text-gray-400 font-medium">Reranked Top-K</div>
                                 <div className="font-semibold text-gray-900 mt-0.5">
-                                  {msg.metadata?.reranked_count ?? (msg.sources?.length || 6)} chunks
+                                  {msg.metadata?.reranked_count != null
+                                    ? `${msg.metadata.reranked_count} chunks`
+                                    : msg.sources?.length
+                                    ? `${msg.sources.length} chunks`
+                                    : "—"}
                                 </div>
                               </div>
                               <div className="bg-white p-2 rounded-lg border border-gray-100 min-w-0">
@@ -800,7 +807,7 @@ export default function ChatPage() {
                                 <div className="font-semibold text-gray-900 mt-0.5">
                                   {msg.metadata?.context_characters
                                     ? `${msg.metadata.context_characters.toLocaleString()} chars`
-                                    : "4,813 chars"}
+                                    : "—"}
                                 </div>
                               </div>
                             </div>
@@ -821,7 +828,7 @@ export default function ChatPage() {
                                     ? `${msg.metadata.response_time_seconds}s`
                                     : msg.metadata?.generation_time_seconds
                                     ? `${msg.metadata.generation_time_seconds}s`
-                                    : "1.42s"}
+                                    : "—"}
                                 </strong>
                               </span>
                             </div>

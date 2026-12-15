@@ -185,3 +185,54 @@ def test_garble_key_term_and_validate_fault():
     assert faults.validate_fault(None) is None
     with pytest.raises(ValueError):
         faults.validate_fault("bogus")
+
+
+@pytest.mark.parametrize("answer,expected", [
+    ("Yes. (Source: a.pdf, Page 1)", "Yes."),
+    ("It shifts budget (*Adaptive_Memory.pdf*, Page 3 and Page 6).", "It shifts budget."),
+    ("Refunds take **30 days** [Source: policy.pdf, Page 2].", "Refunds take 30 days."),
+    ("See the table (notes.docx, p. 4) for details.", "See the table for details."),
+    ("Budgets are split (roughly 50/50) by default.", "Budgets are split (roughly 50/50) by default."),
+])
+def test_speakable_strips_all_citation_styles(answer, expected):
+    assert speakable(answer) == expected
+
+
+async def test_context_characters_reported():
+    res = await run(make_pipeline())
+    assert res.context_characters > 0
+
+
+def test_stt_vocabulary_parsing(monkeypatch):
+    from app.core.config import settings
+    from app.voice.stt import FasterWhisperSTT
+
+    monkeypatch.setattr(settings, "VOICE_STT_VOCAB", " SLM, LLM ,, RAG ")
+    assert FasterWhisperSTT.vocabulary() == ["SLM", "LLM", "RAG"]
+    monkeypatch.setattr(settings, "VOICE_STT_VOCAB", "")
+    assert FasterWhisperSTT.vocabulary() == []
+
+
+def test_whisper_receives_vocabulary_hint(monkeypatch):
+    from app.core.config import settings
+    from app.voice.stt import FasterWhisperSTT
+
+    seen = {}
+
+    class FakeInfo:
+        language, language_probability = "en", 0.98
+
+    class FakeSeg:
+        text, avg_logprob, no_speech_prob = " what is an SLM", -0.2, 0.01
+
+    class FakeModel:
+        def transcribe(self, audio, **kw):
+            seen.update(kw)
+            return iter([FakeSeg()]), FakeInfo()
+
+    monkeypatch.setattr(settings, "VOICE_STT_VOCAB", "SLM, LLM")
+    monkeypatch.setattr(FasterWhisperSTT, "_model", FakeModel())
+    tr = FasterWhisperSTT()._transcribe_sync(np.zeros(16000, dtype=np.float32))
+    assert seen["hotwords"] == "SLM, LLM"
+    assert "SLM" in seen["initial_prompt"]
+    assert tr.text == "what is an SLM"
