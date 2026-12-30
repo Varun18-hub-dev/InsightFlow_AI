@@ -5,6 +5,7 @@ import {
   User,
   Document,
   ChatResponse,
+  RetrievalMode,
   Conversation,
   ConversationDetail,
   EvaluationRun,
@@ -72,8 +73,8 @@ export const apiClient = {
       api.post<ComparisonResult>('/api/documents/compare', { document_ids: ids, query }).then((r) => r.data)
   },
   chat: {
-    send: async (query: string, conversation_id?: string): Promise<ChatResponse> =>
-      api.post<ChatResponse>('/api/chat', { query, conversation_id }).then((r) => r.data),
+    send: async (query: string, conversation_id?: string, retrieval_mode: RetrievalMode = 'hybrid'): Promise<ChatResponse> =>
+      api.post<ChatResponse>('/api/chat', { query, conversation_id, retrieval_mode }).then((r) => r.data),
     listConversations: async (): Promise<Conversation[]> =>
       api.get<Conversation[]>('/api/chat/conversations').then((r) => r.data),
     getConversation: async (id: string): Promise<ConversationDetail> =>
@@ -82,12 +83,13 @@ export const apiClient = {
       api.patch<Conversation>(`/api/chat/conversations/${id}`, { title }).then((r) => r.data),
     deleteConversation: async (id: string): Promise<{ message: string }> =>
       api.delete<{ message: string }>(`/api/chat/conversations/${id}`).then((r) => r.data),
-    stream: (query: string, conversation_id?: string): EventSource => {
+    stream: (query: string, conversation_id?: string, retrieval_mode: RetrievalMode = 'hybrid'): EventSource => {
       const token = useAuthStore.getState().token;
       const base = (api.defaults.baseURL || '').replace(/\/+$/, '');
       const url = new URL(`${base}/api/chat/stream`);
       if (token) url.searchParams.append('token', token);
       url.searchParams.append('query', query);
+      url.searchParams.append('retrieval_mode', retrieval_mode);
       if (conversation_id) url.searchParams.append('conversation_id', conversation_id);
       return new EventSource(url.toString());
     }

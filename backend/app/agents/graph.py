@@ -12,6 +12,7 @@ from app.agents.nodes.sql_agent import run_sql_agent
 from app.agents.nodes.summary_agent import run_summary_agent
 from app.agents.nodes.verification import run_verification
 from app.agents.state import AgentState
+from app.retrieval.base_retriever import RetrievalMode
 
 logger = structlog.get_logger()
 
@@ -77,11 +78,13 @@ async def run_graph(
     db,
     conversation_id: str = None,
     document_ids: list[str] = None,
-    messages: list[dict] = None
+    messages: list[dict] = None,
+    retrieval_mode: RetrievalMode = "hybrid",
 ) -> AgentState:
     graph = get_graph()
     initial_state = AgentState(
         query=query,
+        retrieval_mode=retrieval_mode,
         user_id=user_id,
         conversation_id=conversation_id,
         db=db,

@@ -1,6 +1,6 @@
 <div align="center">
   <h1>InsightFlow AI</h1>
-  <p><em>Your Intelligent Context-Aware RAG Engine</em></p>
+  <p><em>Document Q&A with Vector RAG, Hybrid RAG and GraphRAG</em></p>
 
   [![Python 3.11](https://img.shields.io/badge/Python-3.11-blue.svg)](https://www.python.org/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-green.svg)](https://fastapi.tiangolo.com/)
@@ -18,7 +18,7 @@ With InsightFlow AI, teams can chat with their data repositories, trace generati
 ## Features
 
 - **Multi-Modal Document Processing**: Upload PDFs, DOCX, TXT, CSV, and Markdown.
-- **Advanced RAG Pipeline**: Intelligent chunking, overlap control, semantic search, and re-ranking.
+- **Three retrieval modes**: Choose Vector, Hybrid or GraphRAG per question. See [how to compare them](docs/retrieval-modes.md).
 - **Provider Agnostic**: Switch seamlessly between OpenAI and Google Gemini.
 - **Streaming Chat**: Real-time Server-Sent Events (SSE) for fluid conversation.
 - **Document Comparison**: Ask questions across multiple documents simultaneously.
@@ -50,10 +50,25 @@ graph LR
     D --> E[(Pinecone Vector DB)]
     F[User Query] --> G[Query Embedding]
     G --> E
-    E --> H[Context Retrieval & Rerank]
-    H --> I[LLM Generation]
+    C --> P[(PostgreSQL chunks)]
+    F --> K[Full-text search]
+    P --> K
+    E -->|Vector| V[Vector rerank]
+    E --> R[Rank fusion and rerank]
+    K --> R
+    R -->|Hybrid| X[Cited context]
+    R -->|GraphRAG| T[Traverse shared entities up to two hops]
+    P --> T
+    T --> X
+    V --> X
+    X --> I[LLM Generation]
     I --> J[Streaming Response]
 ```
+
+Select a mode above the chat input. **Hybrid** is the default. **Vector** uses semantic candidates only.
+**GraphRAG** augments Hybrid with a local entity–passage graph built on demand from your existing
+PostgreSQL chunks. Linked sources show the shared name or ID and the parent citation. This works
+without a new database or a re-upload. [Example, API and limits](docs/retrieval-modes.md).
 
 ### Infrastructure Layout
 - **VPC** in AWS with public/private subnets.
@@ -64,6 +79,18 @@ graph LR
 
 ## Evaluation
 
+### Multi-hop retrieval
+
+On 200 HotpotQA validation questions over 1,991 pooled passages, Vector retrieved all required
+passages in the top six on **70.5%** of questions, Hybrid on **65.5%** and GraphRAG on **63.5%**.
+Graph expansion recovered 11 cases and lost 15 relative to Hybrid. Its median retrieval time
+was 127 ms versus 68 ms for Hybrid. These measurements use local models and in-memory search.
+
+[Results, per-question ranks, 90 audited answers, cost and rerun instructions](backend/benchmarks/hotpot/README.md)
+
+### Earlier single-hop evaluation
+
+The following results predate GraphRAG and cover only the listed configurations.
 Retrieval is measured offline on a public dataset, with confidence intervals and error
 analysis. Details, commands and caveats: [`backend/benchmarks/README.md`](backend/benchmarks/README.md).
 
@@ -229,7 +256,8 @@ See `infrastructure/aws/README.md` for complete VPC and ECS prerequisite setup.
 - Local LLM inference (e.g., Ollama) is not yet supported.
 
 ## Future Improvements
-- [ ] Implement GraphRAG for complex multi-hop entity relationships.
+- [x] Compare all three modes with the same six-passage budget on HotpotQA.
+- [ ] Test selective graph expansion and joint reranking on a fresh multi-hop split.
 - [ ] Add support for Anthropic Claude 3 models.
 - [ ] Integrate local embedding options (SentenceTransformers) to reduce API costs.
 - [ ] Rewrite follow-up questions using chat history before retrieval.

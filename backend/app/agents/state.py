@@ -1,9 +1,10 @@
 from typing import Any, TypedDict
 
-from app.retrieval.base_retriever import RetrievedChunk
+from app.retrieval.base_retriever import RetrievalMode, RetrievedChunk
 
 
 class AgentState(TypedDict, total=False):
+    retrieval_mode: RetrievalMode
     query: str
     user_id: str
     conversation_id: str | None

@@ -6,11 +6,13 @@ def run_response_generator(state: AgentState) -> AgentState:
     answer = state.get("answer", "I was unable to generate a response.")
     sources = state.get("sources", [])
 
-    # Deduplicate sources by document + page
+    # Preserve every source in graph paths, including same-page bridges.
     seen = set()
     deduped = []
     for s in sources:
         key = (s.get("document", ""), s.get("page", ""))
+        if state.get("retrieval_mode") == "graph" and s.get("chunk_id"):
+            key = s["chunk_id"]
         if key not in seen:
             seen.add(key)
             deduped.append(s)

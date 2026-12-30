@@ -89,7 +89,12 @@ class InMemoryVectorStore:
             if namespace and v.get("namespace") != namespace:
                 continue
             if filter:
-                match = all(v["metadata"].get(k) == val for k, val in filter.items())
+                match = all(
+                    v["metadata"].get(k) in val["$in"]
+                    if isinstance(val, dict) and "$in" in val
+                    else v["metadata"].get(k) == val
+                    for k, val in filter.items()
+                )
                 if not match:
                     continue
 
