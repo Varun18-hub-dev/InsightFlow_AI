@@ -1,45 +1,16 @@
 """
-RAG Agent node: hybrid retrieval → reranking → LLM → citations.
+RAG Agent node: configurable retrieval → reranking → LLM → citations.
 """
 import time
 
 import structlog
 
 from app.agents.state import AgentState
-from app.core.config import settings
 from app.core.prompt_manager import prompt_manager
 from app.llm.factory import LLMProviderFactory
-from app.reranking.factory import get_reranker
-from app.retrieval.hybrid_retriever import HybridRetriever
+from app.retrieval.pipeline import build_context, retrieve_context
 
 logger = structlog.get_logger()
-
-def _build_context(chunks) -> tuple[str, list[dict]]:
-    context_parts = []
-    sources = []
-    seen_ids = set()
-
-    for chunk in chunks:
-        if chunk.id in seen_ids:
-            continue
-        seen_ids.add(chunk.id)
-
-        meta = chunk.metadata
-        doc_name = meta.get("filename", meta.get("source", "Unknown Document"))
-        page = meta.get("page_number", "N/A")
-
-        context_parts.append(
-            f"[Source: {doc_name}, Page {page}]\n{chunk.content}"
-        )
-        sources.append({
-            "document": doc_name,
-            "page": page,
-            "chunk_id": chunk.id,
-            "score": round(chunk.score, 4),
-            "document_id": meta.get("document_id", "")
-        })
-
-    return "\n\n---\n\n".join(context_parts), sources
 
 async def run_rag_agent(state: AgentState) -> AgentState:
     start_time = time.time()
@@ -48,23 +19,10 @@ async def run_rag_agent(state: AgentState) -> AgentState:
     query = state["query"]
 
     try:
-        # 1. Hybrid retrieval
-        retriever = HybridRetriever(db)
-        filters = {"user_id": user_id}
-        if state.get("document_ids"):
-            filters["document_id"] = state["document_ids"][0]
-
-        retrieved = await retriever.retrieve(
-            query=query,
-            top_k_semantic=settings.TOP_K_RETRIEVAL,
-            top_k_keyword=settings.TOP_K_RETRIEVAL,
-            filters=filters,
-            final_top_k=settings.TOP_K_RETRIEVAL
+        mode = state.get("retrieval_mode", "hybrid")
+        retrieved, reranked = await retrieve_context(
+            db, query, user_id, state.get("document_ids") or [], mode
         )
-
-        # 2. Reranking
-        reranker = get_reranker()
-        reranked = await reranker.rerank(query, retrieved, top_k=settings.TOP_K_RERANK)
 
         if not reranked:
             return {
@@ -74,17 +32,17 @@ async def run_rag_agent(state: AgentState) -> AgentState:
                 "answer": "I could not find relevant information in your documents to answer this question.",
                 "sources": [],
                 "confidence": 0.0,
-                "metadata": {"latency": time.time() - start_time}
+                "metadata": {"latency": time.time() - start_time, "retrieval_mode": mode, "graph_hops": 0}
             }
 
-        # 3. Build context
-        context, sources = _build_context(reranked)
+        # Build context
+        context, sources = build_context(reranked)
 
-        # 4. Load prompts
+        # Load prompts
         system_prompt = prompt_manager.get_prompt("rag", "system")
         answer_prompt = prompt_manager.render("rag", "answer", context=context, question=query)
 
-        # 5. Call LLM
+        # Call LLM
         provider = LLMProviderFactory.get_provider()
         messages = [
             {"role": "system", "content": system_prompt},
@@ -94,7 +52,7 @@ async def run_rag_agent(state: AgentState) -> AgentState:
         answer = await provider.chat(messages)
         latency = time.time() - start_time
 
-        # 6. Confidence based on top chunk score
+        # Confidence based on top chunk score
         confidence = min(reranked[0].score if reranked else 0.0, 1.0)
 
         logger.info("rag_agent_complete", latency=latency, sources=len(sources), chunks=len(reranked))
@@ -108,6 +66,8 @@ async def run_rag_agent(state: AgentState) -> AgentState:
             "sources": sources,
             "confidence": round(confidence, 4),
             "metadata": {
+                "retrieval_mode": mode,
+                "graph_hops": sum("graph_link" in s for s in sources),
                 "latency": round(latency, 3),
                 "retrieved_count": len(retrieved),
                 "reranked_count": len(reranked),

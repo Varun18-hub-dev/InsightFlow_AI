@@ -19,7 +19,10 @@ export interface Document {
   updated_at: string;
 }
 
+export type RetrievalMode = 'vector' | 'hybrid' | 'graph';
+
 export interface Source {
+  graph_link?: { entity: string; parent_chunk_id: string; hop: number };
   document: string;
   page: number | string;
   chunk_id: string;
@@ -28,6 +31,8 @@ export interface Source {
 }
 
 export interface MessageMetadata {
+  retrieval_mode?: RetrievalMode;
+  graph_hops?: number;
   intent?: string;
   retrieved_count?: number;
   reranked_count?: number;
@@ -67,6 +72,7 @@ export interface ConversationDetail {
 }
 
 export interface ChatResponse {
+  metadata?: MessageMetadata;
   answer: string;
   sources: Source[];
   confidence: number;

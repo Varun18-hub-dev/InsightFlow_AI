@@ -16,7 +16,7 @@ class KeywordRetriever(BaseRetriever):
         try:
             query_sql = """
                 SELECT
-                    id::text,
+                    embedding_id AS id,
                     content,
                     ts_rank(to_tsvector('english', content), plainto_tsquery('english', :query)) AS score,
                     chunk_metadata,
@@ -29,7 +29,12 @@ class KeywordRetriever(BaseRetriever):
             if user_id:
                 query_sql += " AND user_id::text = :user_id"
                 params["user_id"] = str(user_id)
-            query_sql += " ORDER BY score DESC LIMIT :top_k"
+            document_filter = (filters or {}).get("document_id")
+            if document_filter is not None:
+                ids = document_filter["$in"] if isinstance(document_filter, dict) else [document_filter]
+                query_sql += " AND document_id::text = ANY(CAST(:documents AS text[]))"
+                params["documents"] = ids
+            query_sql += " ORDER BY score DESC, id LIMIT :top_k"
 
             result = await self.db.execute(text(query_sql), params)
             rows = result.fetchall()

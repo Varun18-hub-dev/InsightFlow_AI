@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.graph import run_graph
 from app.api.deps import get_current_user, get_user_by_token
-from app.core.config import settings
 from app.core.prompt_manager import prompt_manager
 from app.db.base import get_db
 from app.db.models import Conversation, Message, User
@@ -24,6 +23,8 @@ from app.db.schemas import (
     MessageResponse,
 )
 from app.llm.factory import LLMProviderFactory
+from app.retrieval.base_retriever import RetrievalMode
+from app.retrieval.pipeline import build_context, retrieve_context
 from app.services.redis_service import get_redis_service
 
 router = APIRouter()
@@ -44,7 +45,10 @@ async def chat(
         raise HTTPException(status_code=429, detail="Rate limit exceeded. Try again later.")
 
     # Cache check
-    cache_key = redis.generate_cache_key(request.query, user_id)
+    cache_key = redis.generate_cache_key(
+        request.query, user_id, mode=request.retrieval_mode,
+        documents=sorted(set(request.document_ids or [])), conversation=request.conversation_id,
+    )
     cached = await redis.get_cached_response(cache_key)
     if cached:
         logger.info("cache_hit", user_id=user_id)
@@ -97,6 +101,7 @@ async def chat(
         db=db,
         conversation_id=conv_id,
         document_ids=request.document_ids or [],
+        retrieval_mode=request.retrieval_mode,
     )
 
     answer = state.get("answer") or "I was unable to generate a response."
@@ -122,6 +127,7 @@ async def chat(
         confidence=confidence,
         conversation_id=conv_id,
         message_id=str(asst_msg.id),
+        metadata=state.get("metadata") or {},
     )
 
     # Cache
@@ -136,7 +142,14 @@ async def chat(
     return response
 
 
-async def _run_chat_stream(query: str, conversation_id: str | None, current_user: User, db: AsyncSession):
+async def _run_chat_stream(
+    query: str,
+    conversation_id: str | None,
+    current_user: User,
+    db: AsyncSession,
+    retrieval_mode: RetrievalMode = "hybrid",
+    document_ids: list[str] | None = None,
+):
     user_id = str(current_user.id)
 
     logger.info(
@@ -191,54 +204,10 @@ async def _run_chat_stream(query: str, conversation_id: str | None, current_user
         gen_start_time = time.time()
 
         try:
-            from app.reranking.factory import get_reranker
-            from app.retrieval.hybrid_retriever import HybridRetriever
-
-            # Retrieval stage
-            retrieval_start = time.time()
-            logger.info("retrieval_started", user_id=user_id, query_len=len(query))
-            retriever = HybridRetriever(db)
-            retrieved = await retriever.retrieve(
-                query=query,
-                filters={"user_id": user_id},
-                final_top_k=settings.TOP_K_RETRIEVAL,
+            retrieved, reranked = await retrieve_context(
+                db, query, user_id, document_ids or [], retrieval_mode
             )
-            retrieval_elapsed = round(time.time() - retrieval_start, 3)
-            logger.info(
-                "retrieval_completed",
-                user_id=user_id,
-                retrieved_count=len(retrieved),
-                elapsed_seconds=retrieval_elapsed,
-            )
-
-            # Reranking stage
-            rerank_start = time.time()
-            logger.info("reranking_started", user_id=user_id, candidate_count=len(retrieved))
-            reranker = get_reranker()
-            reranked = await reranker.rerank(query, retrieved, top_k=settings.TOP_K_RERANK)
-            rerank_elapsed = round(time.time() - rerank_start, 3)
-            logger.info(
-                "reranking_completed",
-                user_id=user_id,
-                reranked_count=len(reranked),
-                elapsed_seconds=rerank_elapsed,
-            )
-
-            context_parts = []
-            for chunk in reranked:
-                meta = chunk.metadata
-                fname = meta.get("filename", "doc")
-                page = meta.get("page_number", "?")
-                context_parts.append(f"[Source: {fname}, Page {page}]\n{chunk.content}")
-                sources.append({
-                    "document": fname,
-                    "page": page,
-                    "chunk_id": chunk.id,
-                    "score": round(chunk.score, 4),
-                    "snippet": chunk.content.strip() if chunk.content else "",
-                })
-
-            context = "\n\n---\n\n".join(context_parts) if context_parts else "No context available."
+            context, sources = build_context(reranked)
             system_prompt = prompt_manager.get_prompt("rag", "system")
             answer_prompt = prompt_manager.render("rag", "answer", context=context, question=query)
 
@@ -247,11 +216,11 @@ async def _run_chat_stream(query: str, conversation_id: str | None, current_user
                 user_id=user_id,
                 system_prompt_len=len(system_prompt),
                 answer_prompt_len=len(answer_prompt),
-                context_chunks=len(context_parts),
+                context_chunks=len(reranked),
             )
 
-            provider = LLMProviderFactory.get_provider()
-            model_name = provider.get_model_name() if hasattr(provider, "get_model_name") else "unknown"
+            provider = LLMProviderFactory.get_provider() if sources else None
+            model_name = provider.get_model_name() if provider else "none"
 
             llm_stream_start = time.time()
             logger.info(
@@ -265,10 +234,17 @@ async def _run_chat_stream(query: str, conversation_id: str | None, current_user
             first_token_logged = False
             token_count = 0
 
-            async for token in provider.chat_stream([
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": answer_prompt},
-            ]):
+            async def tokens():
+                if provider is None:
+                    yield "I could not find relevant information in your documents to answer this question."
+                    return
+                async for part in provider.chat_stream([
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": answer_prompt},
+                ]):
+                    yield part
+
+            async for token in tokens():
                 token_count += 1
                 if not first_token_logged:
                     first_token_time = round(time.time() - llm_stream_start, 3)
@@ -304,8 +280,10 @@ async def _run_chat_stream(query: str, conversation_id: str | None, current_user
                 "intent": "Document QA",
                 "retrieved_count": len(retrieved),
                 "reranked_count": len(reranked),
-                "context_characters": sum(len(c) for c in context_parts),
-                "model": "Gemini Flash Lite",
+                "context_characters": len(context),
+                "retrieval_mode": retrieval_mode,
+                "graph_hops": sum("graph_link" in s for s in sources),
+                "model": model_name,
                 "sources_count": len(sources),
                 "response_time_seconds": round(time.time() - gen_start_time, 2),
                 "generation_time_seconds": llm_stream_elapsed,
@@ -402,7 +380,10 @@ async def chat_stream_post(
     current_user: User = Depends(get_current_user),
 ):
     """Server-Sent Events streaming chat endpoint (POST for programmatic clients)."""
-    return await _run_chat_stream(request.query, request.conversation_id, current_user, db)
+    return await _run_chat_stream(
+        request.query, request.conversation_id, current_user, db,
+        request.retrieval_mode, request.document_ids,
+    )
 
 
 @router.get("/chat/stream")
@@ -410,11 +391,13 @@ async def chat_stream_get(
     query: str,
     token: str = Query(...),
     conversation_id: str | None = Query(None),
+    retrieval_mode: RetrievalMode = "hybrid",
+    document_ids: list[str] | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
     """Server-Sent Events streaming chat endpoint (GET for browser EventSource)."""
     user = await get_user_by_token(token, db)
-    return await _run_chat_stream(query, conversation_id, user, db)
+    return await _run_chat_stream(query, conversation_id, user, db, retrieval_mode, document_ids)
 
 
 @router.get("/chat/conversations", response_model=list[ConversationResponse])

@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field
 
+from app.retrieval.base_retriever import RetrievalMode
+
 # ─── Auth ────────────────────────────────────────────────────────────────────
 
 class UserCreate(BaseModel):
@@ -83,12 +85,14 @@ class Source(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    retrieval_mode: RetrievalMode = "hybrid"
     query: str = Field(min_length=1, max_length=4000)
     conversation_id: str | None = None
     document_ids: list[str] | None = None
 
 
 class ChatResponse(BaseModel):
+    metadata: dict[str, Any] = Field(default_factory=dict)
     answer: str
     sources: list[dict[str, Any]] = []
     confidence: float = 0.0
@@ -97,6 +101,7 @@ class ChatResponse(BaseModel):
 
 
 class StreamChatRequest(BaseModel):
+    retrieval_mode: RetrievalMode = "hybrid"
     query: str
     conversation_id: str | None = None
     document_ids: list[str] | None = None

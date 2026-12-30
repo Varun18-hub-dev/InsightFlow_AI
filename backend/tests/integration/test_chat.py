@@ -10,6 +10,7 @@ Strategy:
 - Mock run_graph so no real LLM calls are made.
 - Use a single module-scoped TestClient to avoid multiple asyncpg pools.
 """
+import json
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -224,3 +225,47 @@ def test_chat_stream_post_returns_sse(client):
         assert resp.status_code in (200, 500)
         if resp.status_code == 200:
             assert "text/event-stream" in resp.headers.get("content-type", "")
+
+
+def test_invalid_retrieval_mode(client):
+    for path in ("/api/chat", "/api/chat/stream"):
+        response = client.post(path, json={"query": "test", "retrieval_mode": "other"})
+        assert response.status_code == 422
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_graph_stream_receives_scope_and_returns_path(client, method):
+    from app.retrieval.base_retriever import RetrievedChunk
+
+    doc_ids = [str(uuid.uuid4()), str(uuid.uuid4())]
+    link = {"entity": "M-482", "parent_chunk_id": "a", "hop": 1}
+    ranked = [
+        RetrievedChunk("a", "Orchid uses M-482.", 0.8),
+        RetrievedChunk("b", "M-482 is in Chennai.", 0, {"graph_link": link}),
+    ]
+
+    async def stream(messages):
+        assert "Orchid" in messages[1]["content"] and "Chennai" in messages[1]["content"]
+        yield "Chennai"
+
+    args = dict(query="Where is Orchid?", retrieval_mode="graph", document_ids=doc_ids)
+    with (
+        patch("app.api.chat.get_user_by_token", new=AsyncMock(return_value=_fake_user())),
+        patch("app.api.chat.retrieve_context", new=AsyncMock(return_value=(ranked, ranked))) as retrieve,
+        patch("app.api.chat.LLMProviderFactory.get_provider") as factory,
+        patch("app.db.base.AsyncSessionLocal") as session,
+    ):
+        session.return_value.__aenter__.return_value = _make_mock_db()
+        factory.return_value.chat_stream = stream
+        factory.return_value.get_model_name.return_value = "test"
+        if method == "GET":
+            response = client.get("/api/chat/stream", params={**args, "token": "fake"})
+        else:
+            response = client.post("/api/chat/stream", json=args)
+        assert response.status_code == 200
+        assert retrieve.await_args.args[2:] == (str(_FAKE_USER_ID), doc_ids, "graph")
+        events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+        assert [event["type"] for event in events] == ["token", "sources", "done"]
+        assert events[1]["metadata"]["retrieval_mode"] == "graph"
+        assert events[1]["metadata"]["graph_hops"] == 1
+        assert events[1]["sources"][1]["graph_link"] == link

@@ -28,8 +28,10 @@ import {
   Info
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Conversation, Source, MessageMetadata } from "@/types";
+import { Conversation, Source, MessageMetadata, RetrievalMode } from "@/types";
 import { parseUtcDate } from "@/lib/utils";
+
+const retrievalLabels = { vector: "Vector", hybrid: "Hybrid", graph: "GraphRAG" } as const;
 
 interface DisplayMessage {
   id?: string;
@@ -46,6 +48,7 @@ export default function ChatPage() {
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
+  const [mode, setMode] = useState<RetrievalMode>("hybrid");
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const [editingConvId, setEditingConvId] = useState<string | null>(null);
@@ -249,7 +252,7 @@ export default function ChatPage() {
     setInput("");
     setIsStreaming(true);
 
-    const stream = apiClient.chat.stream(trimmed, activeConversationId || undefined);
+    const stream = apiClient.chat.stream(trimmed, activeConversationId || undefined, mode);
     streamRef.current = stream;
 
     let assistantContent = "";
@@ -655,6 +658,9 @@ export default function ChatPage() {
                         <div className="flex flex-wrap gap-2 min-w-0">
                           {msg.sources.map((s, idx) => {
                             const contextKey = `${i}-${idx}`;
+                            const parent = s.graph_link
+                              ? msg.sources?.findIndex(source => source.chunk_id === s.graph_link?.parent_chunk_id)
+                              : undefined;
                             const isContextOpen = !!expandedContexts[contextKey];
 
                             return (
@@ -688,6 +694,11 @@ export default function ChatPage() {
                                   )}
                                 </div>
 
+                                {s.graph_link && parent !== undefined && parent >= 0 && (
+                                  <span className="mt-1 px-1 text-gray-600 break-words">
+                                    Linked to [{parent + 1}] by <strong>{s.graph_link.entity}</strong>
+                                  </span>
+                                )}
                                 {/* Expandable Retrieved Context Snippet */}
                                 {isContextOpen && s.snippet && (
                                   <div className="mt-1.5 p-3 rounded-lg bg-gray-50 border border-gray-200 text-gray-700 text-xs italic space-y-1 min-w-0 max-w-full overflow-hidden">
@@ -717,6 +728,14 @@ export default function ChatPage() {
                           <span className="flex items-center gap-1.5">
                             <Cpu className="h-3.5 w-3.5 text-primary shrink-0" />
                             How InsightFlow answered
+                            {msg.metadata?.retrieval_mode && (
+                              <span className="text-gray-500 font-normal">
+                                · {retrievalLabels[msg.metadata.retrieval_mode]}
+                                {msg.metadata.retrieval_mode === "graph" && (
+                                  msg.metadata.graph_hops ? " · " + msg.metadata.graph_hops + " linked" : " · no links"
+                                )}
+                              </span>
+                            )}
                           </span>
                           {expandedTransparency[i] ? (
                             <ChevronUp className="h-3.5 w-3.5" />
@@ -821,6 +840,27 @@ export default function ChatPage() {
 
         {/* Input Bar */}
         <div className="p-4 border-t border-gray-200 bg-white shrink-0">
+          <div className="max-w-3xl mx-auto mb-2 flex flex-wrap items-center gap-2 text-xs text-gray-600">
+            <span id="retrieval-label">Search</span>
+            <div role="group" aria-labelledby="retrieval-label" className="inline-flex bg-gray-100 rounded-lg p-0.5">
+              {(Object.keys(retrievalLabels) as RetrievalMode[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  disabled={isStreaming}
+                  aria-pressed={mode === key}
+                  onClick={() => setMode(key)}
+                  className={mode === key
+                    ? "rounded-md bg-white px-3 py-1.5 font-medium text-primary shadow-sm"
+                    : "rounded-md px-3 py-1.5 hover:text-gray-900"}
+                >
+                  {retrievalLabels[key]}
+                </button>
+              ))}
+            </div>
+            <span>{mode === "graph" ? "Follow shared names and IDs across passages"
+              : mode === "hybrid" ? "Match meaning and keywords" : "Match by meaning"}</span>
+          </div>
           <form onSubmit={handleFormSubmit} className="max-w-3xl mx-auto flex gap-2">
             <input
               type="text"
