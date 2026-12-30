@@ -60,6 +60,8 @@ even with the output cap. Measure latency before scaling, and consider an indexe
 
 ## Measure the trade-off
 
+See the [matched offline HotpotQA benchmark](../backend/benchmarks/hotpot/README.md) for the three-mode results, model outputs and scoring rules. The following procedure measures retrieval against a connected deployment.
+
 From `backend/`, use a test account with a populated vector index and PostgreSQL store. Create
 `cases.jsonl` with one question and the IDs of **all** required supporting documents per line.
 Replace the example UUIDs with your own. Include unrelated distractors in the index.

@@ -1,0 +1,8 @@
+{
+  "hotpot.parquet": ["datasets/hotpotqa/hotpot_qa/resolve/main/distractor/validation-00000-of-00001.parquet", "c20b638ca82b21d04fe12e14ff417ad05153d4d215a65de54497fca4e972f7c6"],
+  "bge.onnx": ["BAAI/bge-small-en-v1.5/resolve/main/onnx/model.onnx", "828e1496d7fabb79cfa4dcd84fa38625c0d3d21da474a00f08db0f559940cf35"],
+  "tokenizer.json": ["BAAI/bge-small-en-v1.5/resolve/main/tokenizer.json", "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"],
+  "flan/tokenizer.json": ["Xenova/flan-t5-base/resolve/main/tokenizer.json", "d7af4599a1914d04aaf44839418757f40ccca4c78033edeba369484978378335"],
+  "flan/encoder_model_quantized.onnx": ["Xenova/flan-t5-base/resolve/main/onnx/encoder_model_quantized.onnx", "ea3f6bf594f5e4133311a59d54d3471ae2440bbe613bca398248c2bd32a5b6ec"],
+  "flan/decoder_model_merged_quantized.onnx": ["Xenova/flan-t5-base/resolve/main/onnx/decoder_model_merged_quantized.onnx", "92efb296407104c5723ff0719fbcee97eb980b4e9e9b6d04fba7ef35f67f408c"]
+}

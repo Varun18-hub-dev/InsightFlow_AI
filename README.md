@@ -79,6 +79,17 @@ without a new database or a re-upload. [Example, API and limits](docs/retrieval-
 
 ## Evaluation
 
+### Multi-hop retrieval
+
+On 200 HotpotQA validation questions over 1,991 pooled passages, Vector retrieved all required
+passages in the top six on **70.5%** of questions, Hybrid on **65.5%** and GraphRAG on **63.5%**.
+Graph expansion recovered 11 cases and lost 15 relative to Hybrid. Its median retrieval time
+was 127 ms versus 68 ms for Hybrid. These measurements use local models and in-memory search.
+
+[Results, per-question ranks, 90 audited answers, cost and rerun instructions](backend/benchmarks/hotpot/README.md)
+
+### Earlier single-hop evaluation
+
 The following results predate GraphRAG and cover only the listed configurations.
 Retrieval is measured offline on a public dataset, with confidence intervals and error
 analysis. Details, commands and caveats: [`backend/benchmarks/README.md`](backend/benchmarks/README.md).
@@ -245,7 +256,8 @@ See `infrastructure/aws/README.md` for complete VPC and ECS prerequisite setup.
 - Local LLM inference (e.g., Ollama) is not yet supported.
 
 ## Future Improvements
-- [ ] Evaluate GraphRAG on held-out multi-hop questions and compare with Hybrid at the same context limit.
+- [x] Compare all three modes with the same six-passage budget on HotpotQA.
+- [ ] Test selective graph expansion and joint reranking on a fresh multi-hop split.
 - [ ] Add support for Anthropic Claude 3 models.
 - [ ] Integrate local embedding options (SentenceTransformers) to reduce API costs.
 - [ ] Rewrite follow-up questions using chat history before retrieval.

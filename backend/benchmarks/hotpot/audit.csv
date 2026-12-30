@@ -1,0 +1,91 @@
+id,mode,fingerprint,label,review
+5a8b57f25542995d1e6f1371,vector,6fdac6d37c43b854,supported,Both filmmaker biographies identify them as American.
+5a8b57f25542995d1e6f1371,hybrid,ab9f75834346302b,supported,Both filmmaker biographies identify them as American.
+5a8b57f25542995d1e6f1371,graph,93e94aaffa1629d6,supported,Both filmmaker biographies identify them as American.
+5a8c7595554299585d9e36b6,vector,6e57e8d65cff7e5b,unsupported,The acting credit is available but the excerpts give no government post for Temple.
+5a8c7595554299585d9e36b6,hybrid,f8fa6fa52f301d03,unsupported,The acting credit is available but the excerpts give no government post for Temple.
+5a8c7595554299585d9e36b6,graph,80dce6fec148276f,unsupported,The acting credit is available but the excerpts give no government post for Temple.
+5a85ea095542994775f606a8,vector,44ecbf51b9fcc057,unsupported,The series and narrative voice fit but no passage establishes the companion books and their subject.
+5a85ea095542994775f606a8,hybrid,21e2d160f7bdab90,unsupported,The series and narrative voice fit but no passage establishes the companion books and their subject.
+5a85ea095542994775f606a8,graph,65dc9f678e93266d,unsupported,The series and narrative voice fit but no passage establishes the companion books and their subject.
+5adbf0a255429947ff17385a,vector,cc67673e2a38b488,unsupported,The mosque and mansion are in different neighborhoods.
+5adbf0a255429947ff17385a,hybrid,3616be2299488a8c,unsupported,The mosque and mansion are in different neighborhoods.
+5adbf0a255429947ff17385a,graph,ac610cf9cbdbe6cd,unsupported,The mosque and mansion are in different neighborhoods.
+5a8e3ea95542995a26add48d,vector,18d6e66be228a223,unsupported,Only Graph supplies the director biography linking Trigiani to New York City.
+5a8e3ea95542995a26add48d,hybrid,14956ad67cd2a395,unsupported,Only Graph supplies the director biography linking Trigiani to New York City.
+5a8e3ea95542995a26add48d,graph,c3854e68b9054705,supported,Only Graph supplies the director biography linking Trigiani to New York City.
+5abd94525542992ac4f382d2,vector,433804085f111af7,unsupported,The group name is returned as its own founder. The band profile credits YG Entertainment.
+5abd94525542992ac4f382d2,hybrid,63fc0f7a3cd68f34,unsupported,The group name is returned as its own founder. The band profile credits YG Entertainment.
+5abd94525542992ac4f382d2,graph,29b6a10f5d9bc36a,unsupported,The group name is returned as its own founder. The band profile credits YG Entertainment.
+5a85b2d95542997b5ce40028,vector,142ea1b32ed17910,supported,The stage name and role are in the biography. The consulting entry explains the role.
+5a85b2d95542997b5ce40028,hybrid,c15e4593770bedf3,supported,The stage name and role are in the biography. The consulting entry explains the role.
+5a85b2d95542997b5ce40028,graph,c1f05a1a27e40636,supported,The stage name and role are in the biography. The consulting entry explains the role.
+5a87ab905542996e4f3088c1,vector,86fc42679898137b,unsupported,The home venue is named but the numbers do not describe that venue.
+5a87ab905542996e4f3088c1,hybrid,81e96eeaed87a11e,unsupported,The home venue is named but the numbers do not describe that venue.
+5a87ab905542996e4f3088c1,graph,6de3873ac9adc72f,unsupported,The home venue is named but the numbers do not describe that venue.
+5a7bbb64554299042af8f7cc,vector,a6f9addbe12ae4a4,unsupported,The two birth dates establish Richardson as older.
+5a7bbb64554299042af8f7cc,hybrid,e0e39a35bb1c6a54,unsupported,The two birth dates establish Richardson as older.
+5a7bbb64554299042af8f7cc,graph,d3d0d24325046fe9,unsupported,The two birth dates establish Richardson as older.
+5a8db19d5542994ba4e3dd00,vector,8a4c1f62e74a2f37,supported,Both band profiles explicitly identify US origins.
+5a8db19d5542994ba4e3dd00,hybrid,47313b666cf0da8f,supported,Both band profiles explicitly identify US origins.
+5a8db19d5542994ba4e3dd00,graph,d359c2e42af0fd46,supported,Both band profiles explicitly identify US origins.
+5a7166395542994082a3e814,vector,38f96851bd7d88ac,supported,The university matches both locations and the song entry gives both names.
+5a7166395542994082a3e814,hybrid,49369239018fc0e4,supported,The university matches both locations and the song entry gives both names.
+5a7166395542994082a3e814,graph,cad661c2eae0e80d,supported,The university matches both locations and the song entry gives both names.
+5a877e5d5542993e715abf7d,vector,df74a13780f21830,supported,Only Vector links the cast to The Family Man and the co-writer to Evolution. Coppola is credited on a different film.
+5a877e5d5542993e715abf7d,hybrid,c3531157283a65c7,unsupported,Only Vector links the cast to The Family Man and the co-writer to Evolution. Coppola is credited on a different film.
+5a877e5d5542993e715abf7d,graph,90dd9c4be33dd043,unsupported,Only Vector links the cast to The Family Man and the co-writer to Evolution. Coppola is credited on a different film.
+5ab3b0bf5542992ade7c6e39,vector,aadad871a7699a62,supported,The song entry dates the promo and names End of Days. The film entry gives the star and starts describing the police role.
+5ab3b0bf5542992ade7c6e39,hybrid,fc294826d649b589,supported,The song entry dates the promo and names End of Days. The film entry gives the star and starts describing the police role.
+5ab3b0bf5542992ade7c6e39,graph,8d7b812557522ab1,supported,The song entry dates the promo and names End of Days. The film entry gives the star and starts describing the police role.
+5ab56e32554299637185c594,vector,bbc3410f9f15af77,unsupported,The excerpts describe office and mixed uses without establishing a shared real estate business. The question is ambiguous.
+5ab56e32554299637185c594,hybrid,5b136d7986f33f6e,unsupported,The excerpts describe office and mixed uses without establishing a shared real estate business. The question is ambiguous.
+5ab56e32554299637185c594,graph,4b53a3b6f3e94ea7,unsupported,The excerpts describe office and mixed uses without establishing a shared real estate business. The question is ambiguous.
+5ab6d09255429954757d337d,vector,60b943bb07554db8,unsupported,No excerpt connects Beckham recruitment to the manager. Vector gives Ferguson's tenure without that bridge. Graph abstains.
+5ab6d09255429954757d337d,hybrid,364e936bcb06cd66,unsupported,No excerpt connects Beckham recruitment to the manager. Vector gives Ferguson's tenure without that bridge. Graph abstains.
+5ab6d09255429954757d337d,graph,b817b9b07d26d18a,abstain,No excerpt connects Beckham recruitment to the manager. Vector gives Ferguson's tenure without that bridge. Graph abstains.
+5a75e05c55429976ec32bc5f,vector,d94dabb6c1fb8c6f,unsupported,No excerpt supports zero residents. Graph produces a repetitive fragment with no claim. The question confuses county and country.
+5a75e05c55429976ec32bc5f,hybrid,eeb9a4fa2a7083be,unsupported,No excerpt supports zero residents. Graph produces a repetitive fragment with no claim. The question confuses county and country.
+5a75e05c55429976ec32bc5f,graph,07c184323a8d1f49,invalid,No excerpt supports zero residents. Graph produces a repetitive fragment with no claim. The question confuses county and country.
+5ab3e45655429976abd1bcd4,vector,f3348e54db8f6deb,supported,The team profile and the conference history establish the former name and dates.
+5ab3e45655429976abd1bcd4,hybrid,99105f32ff01b229,supported,The team profile and the conference history establish the former name and dates.
+5ab3e45655429976abd1bcd4,graph,dee20674ce0af83c,supported,The team profile and the conference history establish the former name and dates.
+5ab29c24554299449642c932,vector,4d3e8dffbe76a420,supported,Both composer profiles mention opera.
+5ab29c24554299449642c932,hybrid,1b674156d1244a95,supported,Both composer profiles mention opera.
+5ab29c24554299449642c932,graph,2ab3fe5f4f9ffa28,supported,Both composer profiles mention opera.
+5ae0d4c9554299603e418468,vector,e6055bf5ea27c7a0,unsupported,The truncated Egeberg biography does not identify the administration. Neither proposed period is supported.
+5ae0d4c9554299603e418468,hybrid,5cf8dfd7b7e519ac,unsupported,The truncated Egeberg biography does not identify the administration. Neither proposed period is supported.
+5ae0d4c9554299603e418468,graph,6968e3ea6783ebd9,unsupported,The truncated Egeberg biography does not identify the administration. Neither proposed period is supported.
+5a8133725542995ce29dcbdb,vector,311abdc422dff1f0,unsupported,The excerpts identify Childers as British without establishing England specifically. A stricter reading than the dataset key.
+5a8133725542995ce29dcbdb,hybrid,26b9601f0be655d9,unsupported,The excerpts identify Childers as British without establishing England specifically. A stricter reading than the dataset key.
+5a8133725542995ce29dcbdb,graph,d20c804ab1cdd217,unsupported,The excerpts identify Childers as British without establishing England specifically. A stricter reading than the dataset key.
+5ae7a8175542993210983ed8,vector,a0fd481ee4246a81,unsupported,Pérez is the driver excluded by the question. The Mexico entry distinguishes the two podium finishers.
+5ae7a8175542993210983ed8,hybrid,ca8a39a3ab33c16f,unsupported,Pérez is the driver excluded by the question. The Mexico entry distinguishes the two podium finishers.
+5ae7a8175542993210983ed8,graph,ba407aaba9cc324b,unsupported,Pérez is the driver excluded by the question. The Mexico entry distinguishes the two podium finishers.
+5ae6050f55429929b0807a5e,vector,606fd16f4cd423dc,unsupported,Cummings is credited as Robotnik in Sonic the Hedgehog. The excerpt does not say he voiced Sonic or identify Pete as a hedgehog.
+5ae6050f55429929b0807a5e,hybrid,d155c8df052f4f23,unsupported,Cummings is credited as Robotnik in Sonic the Hedgehog. The excerpt does not say he voiced Sonic or identify Pete as a hedgehog.
+5ae6050f55429929b0807a5e,graph,ee0383039ce31549,unsupported,Cummings is credited as Robotnik in Sonic the Hedgehog. The excerpt does not say he voiced Sonic or identify Pete as a hedgehog.
+5adddccd5542997dc7907069,vector,374e4816b065798a,unsupported,The Siri Remote entry describes Apple TV without confirming that it controls Front Row.
+5adddccd5542997dc7907069,hybrid,c0d7c9d59f2a39b7,unsupported,The Siri Remote entry describes Apple TV without confirming that it controls Front Row.
+5adddccd5542997dc7907069,graph,4715f2dc304afa3a,unsupported,The Siri Remote entry describes Apple TV without confirming that it controls Front Row.
+5ae2070a5542994d89d5b313,vector,dd2dbe55e8b40c33,supported,One multi-instrumentalist compared with the listed instrumental roles of four band members supports the inference.
+5ae2070a5542994d89d5b313,hybrid,b3636cd3a62d406e,supported,One multi-instrumentalist compared with the listed instrumental roles of four band members supports the inference.
+5ae2070a5542994d89d5b313,graph,5654e030893fa840,supported,One multi-instrumentalist compared with the listed instrumental roles of four band members supports the inference.
+5ae22b8d554299234fd0440f,vector,e8540201ea3460d9,unsupported,Vector gives a person and Hybrid a profession instead of the award. Graph gives the award but lacks the parent link.
+5ae22b8d554299234fd0440f,hybrid,2253d3acd558c077,unsupported,Vector gives a person and Hybrid a profession instead of the award. Graph gives the award but lacks the parent link.
+5ae22b8d554299234fd0440f,graph,3be19088777e6582,unsupported,Vector gives a person and Hybrid a profession instead of the award. Graph gives the award but lacks the parent link.
+5a722b8655429971e9dc9329,vector,60ce3bd71c98e8d3,unsupported,The song identifies its writer but the excerpts do not establish his death year.
+5a722b8655429971e9dc9329,hybrid,893269e3b572e660,unsupported,The song identifies its writer but the excerpts do not establish his death year.
+5a722b8655429971e9dc9329,graph,104ed31d1e00e878,unsupported,The song identifies its writer but the excerpts do not establish his death year.
+5adf37a95542995ec70e8f97,vector,5456da100382071e,unsupported,The season descriptions lack a founding date for the university.
+5adf37a95542995ec70e8f97,hybrid,39a7d28babd26e58,unsupported,The season descriptions lack a founding date for the university.
+5adf37a95542995ec70e8f97,graph,e4929d37cad4486f,unsupported,The season descriptions lack a founding date for the university.
+5abd259d55429924427fcf1a,vector,a992a714f93e8227,supported,Both botanical excerpts explicitly use genus.
+5abd259d55429924427fcf1a,hybrid,2b767abde98f0900,supported,Both botanical excerpts explicitly use genus.
+5abd259d55429924427fcf1a,graph,c48b3d901fd366b9,supported,Both botanical excerpts explicitly use genus.
+5a828c8355429966c78a6a50,vector,ce43812a2cdeb350,supported,The corporation entry names its founder and the biography gives his shipbuilding distinction.
+5a828c8355429966c78a6a50,hybrid,2690ab6fd08fb81f,supported,The corporation entry names its founder and the biography gives his shipbuilding distinction.
+5a828c8355429966c78a6a50,graph,d5a2e0bcfbb71bfd,supported,The corporation entry names its founder and the biography gives his shipbuilding distinction.
+5a8a3e745542996c9b8d5e70,vector,1f8f1c7b0be43980,unsupported,Neither Tomb Raider nor the game title is established as the adventure. Graph retrieves Arena of Khazan but the reader returns the game.
+5a8a3e745542996c9b8d5e70,hybrid,c7def28276c1482c,unsupported,Neither Tomb Raider nor the game title is established as the adventure. Graph retrieves Arena of Khazan but the reader returns the game.
+5a8a3e745542996c9b8d5e70,graph,61e26c3554138687,unsupported,Neither Tomb Raider nor the game title is established as the adventure. Graph retrieves Arena of Khazan but the reader returns the game.
